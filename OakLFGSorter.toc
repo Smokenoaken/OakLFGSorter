@@ -1,9 +1,9 @@
-## Interface: 120000, 120001, 120005, 120007, 120100, 120105
+## Interface: 120000, 120001, 120005, 120007, 120100, 120105, 120107
 ## Title: |cFFF48CBAOAK|r LFG Sorter
 ## Notes: Unified OAK LFG Sorter with Classic and Modern themes.
 ## Author: OAK
 ## IconTexture: Interface\AddOns\OakLFGSorter\Media\icon.png
-## Version: 4.0.33
+## Version: 4.0.34
 ## X-Wago-ID: 96d2nXGO
 ## SavedVariables: OakLFGSorterDB
 ## SavedVariablesPerCharacter: OakLFGSorterCharDB

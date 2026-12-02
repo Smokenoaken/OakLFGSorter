@@ -1,3 +1,7 @@
+## v4.0.34
+
+- Updated TOC compatibility for World of Warcraft Retail 12.1.7 (Interface 120107).
+
 ## v4.0.33
 
 - Updated TOC compatibility for World of Warcraft 12.1.5.
