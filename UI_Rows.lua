@@ -519,14 +519,12 @@ local lfgBtn = addonTable.CreateFlatButton(footer, L["LFG"], 40)
 lfgBtn.isBrowserFooterControl = true
 lfgBtn:SetAutoWidth(32, 50, 10)
 lfgBtn:SetScript("OnClick", function()
-    if addonTable.OpenBlizzardFinderPanel then
-        addonTable.OpenBlizzardFinderPanel("dungeon")
-    end
+    addonTable.ToggleQueuePanel("dungeon")
 end)
 lfgBtn:SetScript("OnEnter", function(self)
     self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Open Blizzard Dungeon Finder"], 1, 1, 1)
+    GameTooltip:SetText(LOOKING_FOR_DUNGEON_PVEFRAME, 1, 1, 1)
     GameTooltip:Show()
 end)
 lfgBtn:SetScript("OnLeave", function(self)
@@ -538,14 +536,12 @@ local lfrBtn = addonTable.CreateFlatButton(footer, L["LFR"], 40)
 lfrBtn.isBrowserFooterControl = true
 lfrBtn:SetAutoWidth(32, 50, 10)
 lfrBtn:SetScript("OnClick", function()
-    if addonTable.OpenBlizzardFinderPanel then
-        addonTable.OpenBlizzardFinderPanel("raid")
-    end
+    addonTable.ToggleQueuePanel("raid")
 end)
 lfrBtn:SetScript("OnEnter", function(self)
     self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Open Blizzard Raid Finder"], 1, 1, 1)
+    GameTooltip:SetText(RAID_FINDER_PVEFRAME, 1, 1, 1)
     GameTooltip:Show()
 end)
 lfrBtn:SetScript("OnLeave", function(self)
@@ -604,18 +600,16 @@ end)
 
 local pvpBtn = addonTable.CreateFlatButton(footer, L["PvP"], 42)
 pvpBtn.isBrowserFooterControl = true
+addonTable.PvpFooterButton = pvpBtn
 pvpBtn:SetAutoWidth(34, 50, 10)
 pvpBtn:SetPoint("LEFT", listBtn, "RIGHT", 2, 0)
 pvpBtn:SetScript("OnClick", function()
-    if addonTable.OpenBlizzardFinderPanel then
-        addonTable.OpenBlizzardFinderPanel("pvp")
-    end
+    addonTable.ToggleQueuePanel("pvp")
 end)
 pvpBtn:SetScript("OnEnter", function(self)
     self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Open Blizzard PVP Panel"], 1, 1, 1)
-    GameTooltip:AddLine(L["Open Blizzard's native Player vs. Player panel."], 1, 1, 1, true)
+    GameTooltip:SetText(PLAYER_V_PLAYER, 1, 1, 1)
     GameTooltip:Show()
 end)
 pvpBtn:SetScript("OnLeave", function(self)

@@ -28,6 +28,7 @@ UI_Rows.lua
 Core.lua
 Party_Keys.lua
 Listing.lua
+Queue.lua
 MythicPlus_Panel.lua
 MinimapButton.lua
 DataBroker.lua

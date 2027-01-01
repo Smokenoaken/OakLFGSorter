@@ -4,3 +4,5 @@
 # Added a new quick filter preset
 Sharpened the OAK LFG logo and made the minimap button easier to read at small sizes
 Added Oak's own listing form, so you can create, edit and delist groups in every category without Blizzard's window
+Added Dungeon Finder, Raid Finder and PvP queues inside Oak
+Fixed Oak sending the wrong roles to Blizzard's queues

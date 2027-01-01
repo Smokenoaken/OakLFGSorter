@@ -106,7 +106,6 @@ local quickSignupState = {
     noteFallbackWarnedForDialog = false,
     applicationTimes = {},
 }
-local EnsureQueueRoleSelectorHooks
 local GetSignupNoteEditBox
 
 local SIGNUP_COOLDOWN_DURATION = 1.5  -- Blizzard server-side throttle estimate (seconds)
@@ -279,139 +278,7 @@ function CopyQuickSignupRoles(roleSource)
     return roles
 end
 
-local function GetQueueRoleButton(roleKey, framePrefix)
-    local suffixByRole = {
-        TANK = "Tank",
-        HEALER = "Healer",
-        DAMAGER = "DPS",
-    }
-
-    local suffix = suffixByRole[roleKey]
-    if not suffix or not framePrefix then
-        return nil
-    end
-
-    return _G[framePrefix .. "RoleButton" .. suffix]
-end
-
-local function GetAllQueueRoleButtons()
-    local buttons = {}
-    for _, framePrefix in ipairs({ "LFDQueueFrame", "RaidFinderQueueFrame" }) do
-        for _, roleKey in ipairs(quickSignupState.roleOrder) do
-            local button = GetQueueRoleButton(roleKey, framePrefix)
-            if button then
-                buttons[#buttons + 1] = button
-            end
-        end
-    end
-    return buttons
-end
-
-local function ReadQueueRolesFromAPI()
-    if type(GetLFGRoles) ~= "function" then
-        return nil
-    end
-
-    local ok, a, b, c, d = pcall(GetLFGRoles)
-    if not ok then
-        return nil
-    end
-
-    if type(d) == "boolean" then
-        return {
-            TANK = b == true,
-            HEALER = c == true,
-            DAMAGER = d == true,
-        }
-    end
-
-    if type(a) == "boolean" or type(b) == "boolean" or type(c) == "boolean" then
-        return {
-            TANK = a == true,
-            HEALER = b == true,
-            DAMAGER = c == true,
-        }
-    end
-
-    return nil
-end
-
-local function ReadQueueRolesFromButtons()
-    local roles = {
-        TANK = false,
-        HEALER = false,
-        DAMAGER = false,
-    }
-    local foundAny = false
-
-    for _, framePrefix in ipairs({ "LFDQueueFrame", "RaidFinderQueueFrame" }) do
-        for _, roleKey in ipairs(quickSignupState.roleOrder) do
-            local button = GetQueueRoleButton(roleKey, framePrefix)
-            local toggleButton = button and (button.checkButton or button.CheckButton or button)
-            if toggleButton and toggleButton.GetChecked then
-                local ok, isChecked = pcall(toggleButton.GetChecked, toggleButton)
-                if ok then
-                    roles[roleKey] = roles[roleKey] or isChecked == true
-                    foundAny = true
-                end
-            end
-        end
-    end
-
-    if not foundAny then
-        return nil
-    end
-
-    return roles
-end
-
-local function ReadCurrentQueueRoles()
-    return ReadQueueRolesFromAPI() or ReadQueueRolesFromButtons()
-end
-
-local function WriteQueueRolesWithAPI(roleSettings)
-    if type(SetLFGRoles) ~= "function" then
-        return false
-    end
-
-    local ok = pcall(SetLFGRoles, roleSettings.TANK == true, roleSettings.HEALER == true, roleSettings.DAMAGER == true)
-    return ok == true
-end
-
-local function SetQueueRoleButtonState(button, shouldEnable)
-    if not button then
-        return
-    end
-
-    local toggleButton = button.checkButton or button.CheckButton or button
-    local isChecked = false
-    if toggleButton.GetChecked then
-        local ok, value = pcall(toggleButton.GetChecked, toggleButton)
-        isChecked = ok and value and true or false
-    end
-
-    if isChecked ~= shouldEnable and toggleButton.Click then
-        pcall(toggleButton.Click, toggleButton)
-    elseif toggleButton.SetChecked then
-        pcall(toggleButton.SetChecked, toggleButton, shouldEnable)
-    end
-end
-
-local function WriteQueueRolesToButtons(roleSettings)
-    local foundAny = false
-    for _, framePrefix in ipairs({ "LFDQueueFrame", "RaidFinderQueueFrame" }) do
-        for _, roleKey in ipairs(quickSignupState.roleOrder) do
-            local button = GetQueueRoleButton(roleKey, framePrefix)
-            if button then
-                SetQueueRoleButtonState(button, roleSettings[roleKey] == true)
-                foundAny = true
-            end
-        end
-    end
-    return foundAny
-end
-
-local function SyncQueueRoleSelectorsFromOakRoles()
+local function SendRolesToQueues()
     local roleSettings = CopyQuickSignupRoles(GetSavedQuickSignupRoles())
     local availableRoles = GetPlayerQuickSignupCapabilities()
 
@@ -433,22 +300,17 @@ local function SyncQueueRoleSelectorsFromOakRoles()
         roleSettings = CopyQuickSignupRoles(GetDefaultQuickSignupRoles())
     end
 
-    local wroteViaAPI = WriteQueueRolesWithAPI(roleSettings)
-    local wroteViaButtons = WriteQueueRolesToButtons(roleSettings)
-    return wroteViaAPI or wroteViaButtons
+    local isLeader = GetLFGRoles()
+    SetLFGRoles(isLeader, roleSettings.TANK, roleSettings.HEALER, roleSettings.DAMAGER)
 end
 
-local function SyncOakRolesFromQueueSelectors()
-    local queueRoles = ReadCurrentQueueRoles()
-    if not queueRoles then
-        return false
-    end
-
+local function TakeRolesFromQueues()
+    local _, tank, healer, damager = GetLFGRoles()
     local availableRoles = GetPlayerQuickSignupCapabilities()
     local normalized = {
-        TANK = availableRoles.TANK == true and queueRoles.TANK == true or false,
-        HEALER = availableRoles.HEALER == true and queueRoles.HEALER == true or false,
-        DAMAGER = availableRoles.DAMAGER == true and queueRoles.DAMAGER == true or false,
+        TANK = availableRoles.TANK == true and tank == true,
+        HEALER = availableRoles.HEALER == true and healer == true,
+        DAMAGER = availableRoles.DAMAGER == true and damager == true,
     }
 
     local hasEnabledRole = false
@@ -928,8 +790,6 @@ persistNoteToggleBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
 persistNoteTooltipRegion:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 function addonTable.UpdateSearchQuickSignupControls()
-    EnsureQueueRoleSelectorHooks()
-
     if addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() == "browser" then
         quickSignupBar:Show()
     end
@@ -1138,42 +998,15 @@ local function FallbackShowSignupDialog(searchResultID)
     return false
 end
 
-local function HandleQueueRoleSelectorChanged()
-    local changed = SyncOakRolesFromQueueSelectors()
-    if changed then
+-- One set of roles for the whole game: follow changes made in Oak's queue panel or Blizzard's.
+local roleEventFrame = CreateFrame("Frame")
+roleEventFrame:RegisterEvent("LFG_ROLE_UPDATE")
+roleEventFrame:SetScript("OnEvent", function()
+    if TakeRolesFromQueues() then
         addonTable.UpdateSearchQuickSignupControls()
         ApplySavedRolesToVisibleDialog()
     end
-end
-
-local function HookQueueRoleSelector(button)
-    if not button or button.OakQuickSignupRoleSyncHooked then
-        return
-    end
-
-    button:HookScript("OnClick", HandleQueueRoleSelectorChanged)
-    button.OakQuickSignupRoleSyncHooked = true
-end
-
-EnsureQueueRoleSelectorHooks = function()
-    for _, button in ipairs(GetAllQueueRoleButtons()) do
-        HookQueueRoleSelector(button)
-    end
-
-    if LFDQueueFrame and not LFDQueueFrame.OakQuickSignupRoleSyncHooked then
-        LFDQueueFrame:HookScript("OnShow", function()
-            HandleQueueRoleSelectorChanged()
-        end)
-        LFDQueueFrame.OakQuickSignupRoleSyncHooked = true
-    end
-
-    if RaidFinderQueueFrame and not RaidFinderQueueFrame.OakQuickSignupRoleSyncHooked then
-        RaidFinderQueueFrame:HookScript("OnShow", function()
-            HandleQueueRoleSelectorChanged()
-        end)
-        RaidFinderQueueFrame.OakQuickSignupRoleSyncHooked = true
-    end
-end
+end)
 
 quickSignupToggleBox:SetScript("OnClick", function(self)
     SetQuickSignupEnabled(not IsQuickSignupEnabled())
@@ -1219,13 +1052,12 @@ for _, roleKey in ipairs(quickSignupState.roleOrder) do
         roleSettings[self.roleKey] = not roleSettings[self.roleKey]
         addonTable.UpdateSearchQuickSignupControls()
         ApplySavedRolesToVisibleDialog()
-        SyncQueueRoleSelectorsFromOakRoles()
+        SendRolesToQueues()
     end)
 end
 
 function addonTable.EnsureSearchSignupHooks()
     UpdatePersistentNotePatch()
-    EnsureQueueRoleSelectorHooks()
     HookSignupNoteFallback()
 
     if not LFGListApplicationDialog or LFGListApplicationDialog.OakQuickSignupHooked then
