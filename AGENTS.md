@@ -38,18 +38,20 @@ Browser layouts: default (dungeon, delve, questing), custom, raid, arena, RBG.
 | `Search_Config.lua` | Seasonal dungeon and delve lists, delve map IDs, bountiful delves, difficulty options |
 | `Search_FilterModes.lua` | Small per-mode helpers, season dungeon labels from `C_ChallengeMode`, query hints |
 | `UI_Header.lua` | Main frame `OAK_LFG`, title bar, scale, strata, resize, position, close handling, version text |
+| `Modern.lua` | The modern look: header art, icons, side navigation, flat sliders, dropdowns and scroll bars. The main window part is skipped in the classic theme |
 | `UI_Filters.lua` | Applicant and browser filter panels, all filter predicates, sync to Blizzard's advanced filter, options and supporters panels, applicant viewer hooks |
-| `UI_SidePanels.lua` | Only calls `BuildSidePanels()`, which is defined in `UI_Filters.lua` |
+| `UI_Options.lua` | Every setting, described once in `COLUMNS`. Builds Oak's options panel and the page in Blizzard's settings from it |
+| `UI_Supporters.lua` | Supporters and links panel |
 | `UI_Rows.lua` | Columns, headers, rows, comp slots, tooltips, sorting, footer buttons, `UpdateDisplay` |
 | `Core.lua` | Events, search and applicant data, category config, search execution, opening Blizzard panels, slash commands |
 | `Party_Keys.lua` | Party keystone panel under the main window |
-| `Listing.lua` | Oak's own form for creating and editing a listing, opened by the footer List button and the top bar Edit button |
+| `Listing.lua` | Oak's own form for creating and editing a listing, opened by Start a Group or the footer List button and the top bar Edit button |
 | `Queue.lua` | Dungeon Finder, Raid Finder and PvP queues, and the secure relay for PvP joins |
 | `MythicPlus_Panel.lua` | Mythic+ overview panel: score, dungeons, affixes, vault |
 | `MinimapButton.lua` | Minimap button, open and toggle functions, open-after-combat queue, and the option for Blizzard's LFG eyes to toggle Oak |
 | `DataBroker.lua` | LibDataBroker launcher. Does nothing unless another addon supplies the library |
 | `Search_Signup.lua` | Quick Sign Up bar, role sync, persistent sign-up note, application limit and cooldown |
-| `Blizzard_Settings.lua` | Oak's page in Blizzard's AddOns settings |
+| `Blizzard_Settings.lua` | Oak's page in Blizzard's AddOns settings, made with `BuildOptions` |
 | `Search_Integration.lua` | Auto-open hook and toggle on Blizzard's search panel |
 | `Bindings.xml` | Toggle-browser key binding |
 
@@ -85,12 +87,7 @@ For the fields on a search result, read the `entry` table in `FetchSearchResultD
 
 Use the accessors in `Init.lua` (`GetCharacterDB`, `GetCharacterBrowserFilters` and so on). `BrowserFilterState()` in `UI_Filters.lua` fills in missing browser filter fields each time it is called, so add new ones there.
 
-**Timing trap.** WoW loads saved variables *after* an addon's files have run and just before its `ADDON_LOADED`, unless the `.toc` sets `LoadSavedVariablesFirst`. This `.toc` does not. So:
-
-- Defaults set at file scope in `Init.lua` and `Search_Signup.lua` are replaced by the saved table. A new setting added only there is `nil` for existing users.
-- A saved table stored in a local or on `addonTable` at load points at the wrong table afterwards. `addonTable.ClassFilters` and `addonTable.RoleFilters` in `UI_Filters.lua` are stored this way, so applicant class and role choices probably do not persist. This comes from reading the code and has not been confirmed in game.
-
-Apply new defaults on `ADDON_LOADED` or in the accessor, and fetch tables when you use them.
+**Load order.** The `.toc` sets `LoadSavedVariablesFirst`, so the saved tables exist before Oak's files run. That is why files can choose a theme's layout while they load, and why changing the theme reloads the interface. Without that line, file-scope defaults would be overwritten and stored tables would point at the wrong copy.
 
 ---
 
@@ -131,7 +128,7 @@ Search results can give a spec name without an ID. `ResolveSpecID` in `UI_Rows.l
 - `RunBrowserSearch` uses Blizzard's `LFGListSearchPanel_DoSearch` for dungeons with no dungeon selected, and for other categories when Blizzard is already on the same one. With dungeons selected, it calls `C_LFGList.Search` directly with the activity IDs. History: a hidden panel ignored the saved selection after login.
 - Current and legacy raids are both category 3. The `Recommended` and `NotRecommended` flags tell them apart.
 
-Filter predicates live in `UI_Filters.lua`: `ResultPassesBrowserFilters` for search results, `GroupPassesFilters` for applicants. That file decides which filters each mode uses through its own `BrowserModeUses*` functions; the similar `SearchModeUses*` functions in `Search_FilterModes.lua` have no callers.
+Filter predicates live in `UI_Filters.lua`: `ResultPassesBrowserFilters` for search results, `GroupPassesFilters` for applicants. That file decides which filters each mode uses through its own `BrowserModeUses*` functions.
 
 The playstyle filter already exists, and so does PvP minimum rating using PvP rating. Do not build them again.
 
@@ -178,7 +175,7 @@ Teleport lookup takes an instance map ID or a challenge map ID. Always go throug
 
 ## Queues
 
-`Queue.lua` is one side panel with Dungeon Finder, Raid Finder and PvP tabs, opened by the footer's `LFG`, `LFR` and `PvP` buttons.
+`Queue.lua` is one side panel with Dungeon Finder, Raid Finder and PvP tabs, opened by the side navigation in the modern theme and by the footer's `LFG`, `LFR` and `PvP` buttons in the classic one.
 
 - Dungeon and raid queues call `SetLFGDungeon`, `JoinLFG`, `JoinSingleLFG` and the leave functions straight from the click. All lists come from the game.
 - Battleground and rated joins are only accepted from the game's own code. A secure button (the relay) is laid over Oak's button while the mouse is on it and passes the press to Blizzard's hidden buttons. It cannot be placed in combat. Place it by screen position: anchoring it to an Oak frame would make that frame protected.
@@ -198,9 +195,9 @@ These come from the author's feedback. Treat them as acceptance criteria.
 - **Custom groups** show five slots up to 5 members and role counts above that.
 - **Arena** shows three spec icons. **RBG** shows role counts and the header `Activity`.
 - Region badges must survive layout changes.
-- **Themes must look different from each other.** Classic mode uses Blizzard's frame art. Modern mode has the styles Oak, Dark, Amber, Blizzard Brown and Blizzard Gray, plus accent colors. Keep Blizzard-style buttons readable with a contrasting fill; tinted borders were tried and dropped.
+- **Themes must look different from each other.** Classic mode uses Blizzard's frame art. Modern mode is dark and flat with the night-forest header, in the styles Oak, Dusk, Dark, Amber, Blizzard Brown and Blizzard Gray, plus accent colors. A new modern style is one line in `ThemeStyles`. Oak's wish for the modern look: "just modern with a flash of fantasy", in the direction of EllesmereUI and Polestar. Their art and code are not used.
 - **Oak's window should close only when the user closes it.** Roster, listing and search changes must not hide it. Exception in the code today: when `autoOpenSearch` is off, opening Blizzard's search panel hides Oak (`Search_Integration.lua`).
-- **Side panels** register through `addonTable.RegisterSidePanel`, which handles anchoring, strata and opacity. Call `HideSidePanels` before showing one.
+- **Side panels** are made with `addonTable.CreateSidePanel` or registered with `RegisterSidePanel`, which handles anchoring, strata and opacity. Open them through `ToggleSidePanel`, so only one shows at a time.
 - **Never block chat.** Keyboard input passes through except while a key binding is being captured, and is restored afterwards, including when the panel closes.
 - **The Quick Sign Up bar must stay visible in browser mode.** It has disappeared before during footer work. Check it after any footer, sizing or mode change.
 - Headers must line up with their columns. Change only what was asked.

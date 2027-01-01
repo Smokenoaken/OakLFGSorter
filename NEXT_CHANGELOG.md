@@ -8,3 +8,7 @@ Added Dungeon Finder, Raid Finder and PvP queues inside Oak
 Fixed Oak sending the wrong roles to Blizzard's queues
 Added an option for the LFG eye to open and close Oak
 Listing a keystone now fills in the title with the dungeon and key level
+Redesigned Oak with a new modern look: side navigation, header art, flat rows and the new Oak and Dusk styles. The classic theme is still in Options
+Everyone starts on the new look once after this update
+Rebuilt the options panel, and Blizzard's settings page now shows the same options
+Fixed the window moving when its scale changed, and Reset Position & Scale now moves it back to the center
