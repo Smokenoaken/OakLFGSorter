@@ -1,4 +1,4 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
 local L = addonTable.L
 local OAK_LFG = addonTable.OAK_LFG
 
@@ -97,49 +97,21 @@ local function BrowserModeUsesGroupUtilityFilters(mode)
 end
 
 local function SetQuickFilterButtonState(button, isActive)
-    if not button then return end
-    local isModernTheme = addonTable.IsModernTheme and addonTable.IsModernTheme()
-    local textR, textG, textB = 1, 0.82, 0
-    if isModernTheme then
-        textR = addonTable.ClassColor.r or 1
-        textG = addonTable.ClassColor.g or 1
-        textB = addonTable.ClassColor.b or 1
+    button.text:SetFontObject("SorterClassic_FontRegular")
+    if addonTable.IsModernTheme() then
+        addonTable.SetModernButtonActive(button, isActive)
+        return
     end
 
+    button:SetButtonState(isActive and "PUSHED" or "NORMAL", isActive)
     if isActive then
-        if (not isModernTheme) and button.SetButtonState then
-            button:SetButtonState("PUSHED", true)
-        end
-        if (not isModernTheme) and button.LockHighlight then
-            button:LockHighlight()
-        end
-        button:SetBackdropColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-        if button.text then
-            if button.text.SetFontObject then
-                button.text:SetFontObject("SorterClassic_FontRegular")
-            end
-            button.text:ClearAllPoints()
-            button.text:SetTextColor(textR, textG, textB, 1)
-            button.text:SetPoint("CENTER", button, "CENTER", isModernTheme and 0 or 1, isModernTheme and 0 or -1)
-        end
+        button:LockHighlight()
     else
-        if (not isModernTheme) and button.SetButtonState then
-            button:SetButtonState("NORMAL", false)
-        end
-        if (not isModernTheme) and button.UnlockHighlight then
-            button:UnlockHighlight()
-        end
-        button:SetBackdropColor(unpack(addonTable.OAK_COLOR_PANE))
-        if button.text then
-            if button.text.SetFontObject then
-                button.text:SetFontObject("SorterClassic_FontRegular")
-            end
-            button.text:ClearAllPoints()
-            button.text:SetTextColor(textR, textG, textB, 1)
-            button.text:SetPoint("CENTER", button, "CENTER", 0, 0)
-        end
+        button:UnlockHighlight()
     end
-    button:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
+    button.text:ClearAllPoints()
+    button.text:SetPoint("CENTER", button, "CENTER", isActive and 1 or 0, isActive and -1 or 0)
+    button.text:SetTextColor(1, 0.82, 0, 1)
 end
 
 local function GroupMatchesRoleFilters(group)
@@ -1487,13 +1459,6 @@ function addonTable.ShowRegionFlagsToggleTooltip(owner)
     GameTooltip:Show()
 end
 
-local function ShowLowLatencyToggleTooltip(owner)
-    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Region Filters"], 1, 1, 1)
-    GameTooltip:AddLine(L["Choose exactly which regions Oak should show in both the listing browser and the find browser."], 1, 1, 1, true)
-    GameTooltip:Show()
-end
-
 function addonTable.SetShowRegions(enabled)
     OakLFGSorterDB.showRegions = enabled == true
     SyncSharedRegionToggleBoxes()
@@ -1541,7 +1506,7 @@ local function ToggleSharedRegionFilter(regionCode)
     SyncSharedLowLatencySetting()
 end
 
-local headerControlsParent = addonTable.ControlsRow or addonTable.TitleHeader
+local headerControlsParent = addonTable.ControlsRow
 
 local toggleFiltersBtn = addonTable.CreateFlatButton(headerControlsParent, L["Filters"], 60)
 toggleFiltersBtn:SetPoint("LEFT", headerControlsParent, "LEFT", 118, 0)
@@ -1711,7 +1676,7 @@ function addonTable.SetShowRegionFlags(enabled)
 end
 
 categoryDropdownButton, categoryDropdownList = addonTable.CreateSimpleDropdown(
-    addonTable.ControlsRow or addonTable.TitleHeader,
+    addonTable.ControlsRow,
     120,
     function()
         return addonTable.GetBrowserCategoryLabel and addonTable.GetBrowserCategoryLabel() or "Dungeons"
@@ -1816,86 +1781,63 @@ function addonTable.UpdateTopBarActions()
     end
 end
 
+if addonTable.IsModernTheme() then
+    addonTable.SetButtonIcon(refreshBtn, "refresh")
+    addonTable.SetButtonIcon(toggleFiltersBtn, "filter")
+
+    local listButton = addonTable.CreateFlatButton(headerControlsParent, START_A_GROUP, 110)
+    addonTable.TopBarListButton = listButton
+    addonTable.SetButtonPrimary(listButton)
+    addonTable.SetButtonIcon(listButton, "plus")
+    listButton:SetAutoWidth(90, 170, 20)
+    listButton:SetPoint("RIGHT", headerControlsParent, "RIGHT", 0, 0)
+    listButton:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(START_A_GROUP, 1, 1, 1)
+        GameTooltip:AddLine(L["List your group in any category without leaving Oak."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    listButton:HookScript("OnLeave", GameTooltip_Hide)
+    listButton:SetScript("OnClick", function()
+        addonTable.ToggleListingPanel()
+    end)
+end
+
+-- Widths when the Notes column is hidden and the classic window is narrow.
+local COMPACT_WIDTHS = {
+    [toggleFiltersBtn] = 54, [refreshBtn] = 58, [delistBtn] = 54, [editListingBtn] = 48, [categoryDropdownButton] = 92,
+}
+
 function addonTable.UpdateTopBarLayout()
-    local hideNotes = OakLFGSorterDB and OakLFGSorterDB.hideNotes
-    local title = addonTable.OAK_LFG and addonTable.OAK_LFG.title
-    local closeBtn = addonTable.CloseButton
+    local isModern = addonTable.IsModernTheme()
+    local isBrowser = addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() == "browser"
+    local isCompact = OakLFGSorterDB.hideNotes and not isModern
 
-    if not (title and closeBtn) then
-        return
-    end
-
-    if addonTable.VersionText then
-        addonTable.VersionText:Hide()
-    end
-
-    toggleFiltersBtn:ClearAllPoints()
-    refreshBtn:ClearAllPoints()
-    delistBtn:ClearAllPoints()
-    editListingBtn:ClearAllPoints()
-    if categoryDropdownButton then
-        categoryDropdownButton:ClearAllPoints()
-    end
-
-    local controlsRow = addonTable.ControlsRow or addonTable.TitleHeader
-
-    if hideNotes then
-        title:SetText(addonTable.CompactTitleText or "Finder")
-
-        toggleFiltersBtn:SetWidth(54)
-        refreshBtn:SetWidth(58)
-        delistBtn:SetWidth(54)
-        editListingBtn:SetWidth(48)
-        if categoryDropdownButton then
-            categoryDropdownButton:SetWidth(92)
-        end
-
-        if addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() ~= "browser" then
-            editListingBtn:SetPoint("LEFT", controlsRow, "LEFT", 118, 0)
-            delistBtn:SetPoint("LEFT", editListingBtn, "RIGHT", 4, 0)
-            refreshBtn:SetPoint("LEFT", delistBtn, "RIGHT", 4, 0)
-            toggleFiltersBtn:SetPoint("LEFT", refreshBtn, "RIGHT", 4, 0)
-        elseif categoryDropdownButton then
-            categoryDropdownButton:SetPoint("LEFT", controlsRow, "LEFT", 118, 0)
-            refreshBtn:SetPoint("LEFT", categoryDropdownButton, "RIGHT", 4, 0)
-            toggleFiltersBtn:SetPoint("LEFT", refreshBtn, "RIGHT", 4, 0)
-            categoryDropdownButton:Show()
-        end
-    else
-        title:SetText(addonTable.FullTitleText or "Group Finder")
-
-        if toggleFiltersBtn.RefreshAutoWidth then toggleFiltersBtn:RefreshAutoWidth() else toggleFiltersBtn:SetWidth(60) end
-        if refreshBtn.RefreshAutoWidth then refreshBtn:RefreshAutoWidth() else refreshBtn:SetWidth(60) end
-        if delistBtn.RefreshAutoWidth then delistBtn:RefreshAutoWidth() else delistBtn:SetWidth(60) end
-        if editListingBtn.RefreshAutoWidth then editListingBtn:RefreshAutoWidth() else editListingBtn:SetWidth(50) end
-        if categoryDropdownButton then
-            if categoryDropdownButton.RefreshAutoWidth then
-                categoryDropdownButton:RefreshAutoWidth()
-            else
-                categoryDropdownButton:SetWidth(120)
-            end
-        end
-
-        if addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() ~= "browser" then
-            editListingBtn:SetPoint("LEFT", controlsRow, "LEFT", 118, 0)
-            delistBtn:SetPoint("LEFT", editListingBtn, "RIGHT", 5, 0)
-            refreshBtn:SetPoint("LEFT", delistBtn, "RIGHT", 5, 0)
-            toggleFiltersBtn:SetPoint("LEFT", refreshBtn, "RIGHT", 5, 0)
-        elseif categoryDropdownButton then
-            categoryDropdownButton:SetPoint("LEFT", controlsRow, "LEFT", 118, 0)
-            refreshBtn:SetPoint("LEFT", categoryDropdownButton, "RIGHT", 5, 0)
-            toggleFiltersBtn:SetPoint("LEFT", refreshBtn, "RIGHT", 5, 0)
-            categoryDropdownButton:Show()
+    for button, width in pairs(COMPACT_WIDTHS) do
+        button:ClearAllPoints()
+        if isCompact then
+            button:SetWidth(width)
+        else
+            button:RefreshAutoWidth()
         end
     end
 
-    if categoryDropdownButton and categoryDropdownButton.RefreshSelection then
-        categoryDropdownButton:RefreshSelection()
+    local buttons = isBrowser and { categoryDropdownButton, refreshBtn, toggleFiltersBtn }
+        or { editListingBtn, delistBtn, refreshBtn, toggleFiltersBtn }
+    local gap = isModern and 6 or isCompact and 4 or 5
+    for index, button in ipairs(buttons) do
+        if index == 1 then
+            button:SetPoint("LEFT", headerControlsParent, "LEFT", isModern and 0 or 118, 0)
+        else
+            button:SetPoint("LEFT", buttons[index - 1], "RIGHT", gap, 0)
+        end
     end
 
-    if addonTable.UpdateTopBarActions then
-        addonTable.UpdateTopBarActions()
+    if addonTable.TopBarListButton then
+        addonTable.TopBarListButton:SetShown(isBrowser)
     end
+    categoryDropdownButton:RefreshSelection()
+    addonTable.UpdateTopBarActions()
 end
 
 local function ApplyFlyoutPanelChrome(panel, titleFontString)
@@ -5367,65 +5309,27 @@ if addonTable.ApplyFrameStrata then
 end
 
 addonTable.RegisterThemeRefresh("ui_filters_theme", function()
-    if addonTable.ApplyPanelChrome then
-        ApplyFlyoutPanelChrome(filterPanel, addonTable.FilterTitle)
-        ApplyFlyoutPanelChrome(browserFilterPanel, addonTable.BrowserFilterTitle)
-        ApplyFlyoutPanelChrome(supportersPanel, addonTable.SupportersTitle)
-        ApplyFlyoutPanelChrome(optionsPanel, optionsTitle)
-    end
-    if addonTable.ApplyBackdropStyle then
-        if addonTable.SupportersFontPickerList then
-            addonTable.ApplyBackdropStyle(addonTable.SupportersFontPickerList, "panel")
-        end
-    end
-    local panelBorder = (addonTable.IsModernTheme and addonTable.IsModernTheme() and addonTable.OAK_COLOR_BORDER) or {1, 1, 1, 1}
-    filterPanel:SetBackdropBorderColor(unpack(panelBorder))
-    browserFilterPanel:SetBackdropBorderColor(unpack(panelBorder))
-    supportersPanel:SetBackdropBorderColor(unpack(panelBorder))
-    optionsPanel:SetBackdropBorderColor(unpack(panelBorder))
-    if addonTable.SupportersFontPickerList then
-        addonTable.SupportersFontPickerList:SetBackdropBorderColor(unpack(panelBorder))
-    end
-    if addonTable.FilterClassDivider then
-        addonTable.FilterClassDivider:SetColorTexture(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 0.5)
-    end
-    if addonTable.FilterBottomDivider then
-        addonTable.FilterBottomDivider:SetColorTexture(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 0.35)
-    end
-    local accent = addonTable.GetThemeAccentColor and addonTable.GetThemeAccentColor(addonTable.GetThemePreset and addonTable.GetThemePreset() or nil) or addonTable.ClassColor
-    optionsTitle:SetTextColor(accent.r, accent.g, accent.b)
-    if addonTable.SupportersTitle then
-        addonTable.SupportersTitle:SetTextColor(accent.r, accent.g, accent.b)
-    end
-    if optionsFontSizeSlider.GetThumbTexture then
-        local thumbTex = optionsFontSizeSlider:GetThumbTexture()
-        if thumbTex then
-            thumbTex:SetVertexColor(1, 1, 1, 1)
-        end
-    end
-    if optionsOpacitySlider.GetThumbTexture then
-        local thumbTex = optionsOpacitySlider:GetThumbTexture()
-        if thumbTex then
-            thumbTex:SetVertexColor(1, 1, 1, 1)
-        end
-    end
-    if addonTable.FilterTitle then
-        addonTable.FilterTitle:SetTextColor(accent.r, accent.g, accent.b)
-    end
-    if addonTable.BrowserFilterTitle then
-        addonTable.BrowserFilterTitle:SetTextColor(accent.r, accent.g, accent.b)
-    end
+    ApplyFlyoutPanelChrome(filterPanel, addonTable.FilterTitle)
+    ApplyFlyoutPanelChrome(browserFilterPanel, addonTable.BrowserFilterTitle)
+    ApplyFlyoutPanelChrome(supportersPanel, addonTable.SupportersTitle)
+    ApplyFlyoutPanelChrome(optionsPanel, optionsTitle)
+
+    local accent = addonTable.ClassColor
+    addonTable.FilterClassDivider:SetColorTexture(accent.r, accent.g, accent.b, 0.5)
+    addonTable.FilterBottomDivider:SetColorTexture(accent.r, accent.g, accent.b, 0.35)
+    addonTable.FilterQuickDivider:SetColorTexture(accent.r, accent.g, accent.b, 0.5)
     browserMinRatingLabel:SetTextColor(accent.r, accent.g, accent.b)
     for _, row in pairs(raidRangeRows) do
-        if row and row.label then
-            row.label:SetTextColor(accent.r, accent.g, accent.b)
-        end
+        row.label:SetTextColor(accent.r, accent.g, accent.b)
     end
-    if addonTable.FilterQuickDivider then
-        addonTable.FilterQuickDivider:SetColorTexture(accent.r, accent.g, accent.b, 0.5)
-    end
-    RefreshOptionsPanel()
+    addonTable.RefreshOptionsPanel()
 end)
+
+function addonTable.ToggleSupportersPanel()
+    local wasShown = supportersPanel:IsShown()
+    addonTable.HideSidePanels()
+    supportersPanel:SetShown(not wasShown)
+end
 
 function addonTable.ToggleOptionsPanel()
     if optionsPanel:IsShown() then

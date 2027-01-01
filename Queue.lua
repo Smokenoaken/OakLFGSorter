@@ -663,7 +663,11 @@ end
 Refresh = function()
     local tab = TABS[activeTab]
     for key, button in pairs(panel.tabs) do
-        button:SetAlpha(key == activeTab and 1 or 0.6)
+        if addonTable.IsModernTheme() then
+            addonTable.SetModernButtonActive(button, key == activeTab)
+        else
+            button:SetAlpha(key == activeTab and 1 or 0.6)
+        end
     end
 
     local roles = { GetRoles() }
@@ -703,11 +707,17 @@ local function SelectTab(key)
     pvpNote = nil
     panel.scroll:SetVerticalScroll(0)
     Refresh()
+    if addonTable.RefreshModernNavigation then
+        addonTable.RefreshModernNavigation()
+    end
+end
+
+function addonTable.GetQueuePanelTab()
+    return panel and panel:IsShown() and activeTab or nil
 end
 
 local function ApplyTheme()
     addonTable.ApplyPanelChrome(panel, panel.title)
-    panel.title:SetTextColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b)
     if panel:IsShown() then
         Refresh()
     end
@@ -779,6 +789,7 @@ local function CreatePanel()
     panel.status:SetTextColor(1, 0.82, 0)
 
     panel.join = addonTable.CreateFlatButton(panel, FIND_A_GROUP, contentWidth)
+    addonTable.SetButtonPrimary(panel.join)
     panel.join:SetPoint("BOTTOM", panel, "BOTTOM", 0, 18)
     panel.join:SetScript("OnClick", function()
         local tab = TABS[activeTab]

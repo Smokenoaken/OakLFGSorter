@@ -1,4 +1,4 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
 local L = addonTable.L
 
 -- Unified browser: the quick signup bar now lives inside OAK_LFG
@@ -68,14 +68,7 @@ local function GetPaneColor()
     return addonTable.OAK_COLOR_PANE or {0.137, 0.141, 0.172, 1}
 end
 
-local function GetQuickSignupBarColor()
-    return addonTable.OAK_COLOR_QUICKSIGNUP or {0.08, 0.08, 0.10, 0.75}
-end
-
-local function GetToggleOffColor()
-    return addonTable.OAK_COLOR_TOGGLE_OFF or {0.08, 0.08, 0.10, 0.95}
-end
-
+local IS_MODERN = addonTable.IsModernTheme()
 local quickSignupBar
 
 local function GetThemeLayoutPad()
@@ -92,7 +85,7 @@ local function ApplyQuickSignupBarInsets()
     local pad = GetThemeLayoutPad()
     quickSignupBar:ClearAllPoints()
     quickSignupBar:SetPoint("BOTTOMLEFT", OAK_LFG, "BOTTOMLEFT", 8 + pad, 33)
-    quickSignupBar:SetPoint("BOTTOMRIGHT", OAK_LFG, "BOTTOMRIGHT", -30 - pad, 33)
+    quickSignupBar:SetPoint("BOTTOMRIGHT", OAK_LFG, "BOTTOMRIGHT", (IS_MODERN and -10 or -30) - pad, 33)
 end
 
 local quickSignupState = {
@@ -629,11 +622,17 @@ local function HookSignupNoteFallback()
 end
 
 local function CreateQuickSignupToggle(parent)
-    local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    local box = CreateFrame("CheckButton", nil, parent, IS_MODERN and "BackdropTemplate" or "UICheckButtonTemplate")
     box:SetSize(14, 14)
+    if IS_MODERN then
+        addonTable.ApplyBackdropStyle(box, "button")
+    end
 
     function box:SetState(isActive)
         self:SetChecked(isActive == true)
+        if IS_MODERN then
+            addonTable.ApplyToggleVisual(self, nil, isActive == true)
+        end
     end
 
     return box
@@ -698,7 +697,10 @@ local function CreateQuickSignupRoleButton(parent, roleKey, tooltipText)
 end
 
 addonTable.RegisterThemeRefresh("search_signup_theme", function()
-    ApplyQuickSignupBarInsets()
+    if IS_MODERN then
+        quickSignupBar:SetBackdropColor(unpack(GetPaneColor()))
+        quickSignupBar:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
+    end
     if addonTable.UpdateSearchQuickSignupControls then
         addonTable.UpdateSearchQuickSignupControls()
     end
@@ -706,15 +708,19 @@ end)
 
 -- Bar sits above OAK_LFG's footer row; shown only in browser mode
 quickSignupBar = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
-quickSignupBar:SetHeight(24)
-quickSignupBar:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 10,
-    insets = { left = 2, right = 2, top = 2, bottom = 2 },
-})
-quickSignupBar:SetBackdropColor(0.05, 0.05, 0.05, 0.75)
-quickSignupBar:SetBackdropBorderColor(0.35, 0.35, 0.35, 0.9)
+quickSignupBar:SetHeight(IS_MODERN and 28 or 24)
+if IS_MODERN then
+    addonTable.ApplyBackdropStyle(quickSignupBar, "panel")
+else
+    quickSignupBar:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 10,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
+    })
+    quickSignupBar:SetBackdropColor(0.05, 0.05, 0.05, 0.75)
+    quickSignupBar:SetBackdropBorderColor(0.35, 0.35, 0.35, 0.9)
+end
 ApplyQuickSignupBarInsets()
 quickSignupBar:SetFrameStrata("DIALOG")
 quickSignupBar:SetFrameLevel(OAK_LFG:GetFrameLevel() + 20)
@@ -756,12 +762,19 @@ cooldownLabel:SetWordWrap(false)
 cooldownLabel:SetScale(0.9)
 cooldownLabel:Hide()
 
-local cancelOldestBtn = CreateFrame("Button", nil, quickSignupBar, "UIPanelButtonTemplate")
-cancelOldestBtn:SetSize(72, 15)
-local cancelOldestLabel = cancelOldestBtn:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-cancelOldestLabel:SetPoint("CENTER")
-cancelOldestLabel:SetText(L["Cancel Oldest"])
-cancelOldestLabel:SetTextColor(1, 0.82, 0)
+local cancelOldestBtn
+if IS_MODERN then
+    cancelOldestBtn = addonTable.CreateFlatButton(quickSignupBar, L["Cancel Oldest"], 90)
+    cancelOldestBtn:SetAutoWidth(80, 130, 16)
+    cancelOldestBtn:SetHeight(20)
+else
+    cancelOldestBtn = CreateFrame("Button", nil, quickSignupBar, "UIPanelButtonTemplate")
+    cancelOldestBtn:SetSize(72, 15)
+    local label = cancelOldestBtn:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
+    label:SetPoint("CENTER")
+    label:SetText(L["Cancel Oldest"])
+    label:SetTextColor(1, 0.82, 0)
+end
 local persistNoteToggleLabel = quickSignupBar:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 persistNoteToggleLabel:SetPoint("RIGHT", quickSignupBar, "RIGHT", -12, 0)
 persistNoteToggleLabel:SetText(L["Keep Note This Session"])

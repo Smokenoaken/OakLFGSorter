@@ -556,16 +556,13 @@ for i = 1, 3 do
     vaultRows[i] = button
 end
 
-local function GetAnchorTarget()
-    return OAK_LFG
-end
-
 local function PositionPanel()
+    local gap = addonTable.IsModernTheme() and 6 or 2
     panel:ClearAllPoints()
     if OakLFGSorterDB and OakLFGSorterDB.mythicPlusPanelSide == "LEFT" then
-        panel:SetPoint("TOPRIGHT", GetAnchorTarget(), "TOPLEFT", -2, 0)
+        panel:SetPoint("TOPRIGHT", OAK_LFG, "TOPLEFT", -(addonTable.LeftInset or 0) - gap, 0)
     else
-        panel:SetPoint("TOPLEFT", GetAnchorTarget(), "TOPRIGHT", 2, 0)
+        panel:SetPoint("TOPLEFT", OAK_LFG, "TOPRIGHT", gap, 0)
     end
     if addonTable.UpdateAuxPanelAnchors then
         addonTable.UpdateAuxPanelAnchors()
@@ -786,21 +783,26 @@ function addonTable.ToggleMythicPlusPanel()
 end
 
 addonTable.RegisterThemeRefresh("mythic_plus_panel_theme", function()
+    local isModern = addonTable.IsModernTheme()
     addonTable.ApplyBackdropStyle(panel, "panel")
-    local alpha = addonTable.GetWindowOpacity and addonTable.GetWindowOpacity() or (addonTable.OAK_COLOR_BG and addonTable.OAK_COLOR_BG[4]) or 0.85
-    if addonTable.IsModernTheme and addonTable.IsModernTheme() then
-        local bg = addonTable.OAK_COLOR_BG or {0.073, 0.082, 0.094, 0.98}
-        panel:SetBackdropColor(bg[1], bg[2], bg[3], alpha)
+    header:SetShown(not isModern)
+    divider:SetShown(not isModern)
+    innerShade:SetShown(not isModern)
+    if isModern then
+        addonTable.ApplyModernPanel(panel, title, true)
     else
-        panel:SetBackdropColor(0.90, 0.90, 0.90, alpha)
+        panel:SetBackdropBorderColor(1, 1, 1, 1)
+        header:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_TITLE_BG))
+        divider:SetColorTexture(unpack(addonTable.OAK_COLOR_PANEL_TRIM))
+        innerShade:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_INNER))
     end
-    local panelBorder = (addonTable.IsModernTheme and addonTable.IsModernTheme() and addonTable.OAK_COLOR_BORDER) or {1, 1, 1, 1}
-    panel:SetBackdropBorderColor(unpack(panelBorder))
-    header:Show()
-    header:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_TITLE_BG or {0.18, 0.18, 0.18, 0.96}))
-    divider:SetColorTexture(unpack(addonTable.OAK_COLOR_PANEL_TRIM or {0.52, 0.44, 0.22, 0.45}))
-    innerShade:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_INNER or {0.28, 0.25, 0.21, 0.82}))
+    addonTable.ApplyWindowOpacity()
 end)
+
+if addonTable.RefreshModernNavigation then
+    panel:HookScript("OnShow", addonTable.RefreshModernNavigation)
+    panel:HookScript("OnHide", addonTable.RefreshModernNavigation)
+end
 
 panel:HookScript("OnShow", function()
     PositionPanel()

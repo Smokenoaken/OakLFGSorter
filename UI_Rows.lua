@@ -1,18 +1,20 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
 local L = addonTable.L
 local OAK_LFG = addonTable.OAK_LFG
 
 addonTable.ApplicantGroups = {}
 addonTable.CurrentSortBy = "ilvl"
 addonTable.CurrentIsAscending = false
-local ROW_HEIGHT = 22 
+local IS_MODERN = addonTable.IsModernTheme()
+local ROW_HEIGHT = IS_MODERN and 26 or 22
 local FULL_FRAME_WIDTH = 660
 local COLLAPSED_FRAME_WIDTH = 460
 local BROWSER_COLLAPSED_WIDTH = 535
 local BROWSER_DEFAULT_WIDTH = 660
 local MAX_FRAME_WIDTH = 1100
-local BASE_HEADER_TOP_OFFSET = -60
-local BASE_SCROLL_TOP_OFFSET = -86
+local MIN_FRAME_HEIGHT = IS_MODERN and 480 or 444
+local BASE_HEADER_TOP_OFFSET = IS_MODERN and -88 or -60
+local BASE_SCROLL_TOP_OFFSET = IS_MODERN and -113 or -86
 local APPLICANT_CONTEXT_BAR_HEIGHT = 28
 local HEADER_TOP_OFFSET = BASE_HEADER_TOP_OFFSET
 local SCROLL_TOP_OFFSET = BASE_SCROLL_TOP_OFFSET
@@ -301,7 +303,7 @@ scrollChild:SetSize(scrollFrame:GetWidth(), 1)
 scrollFrame:SetScrollChild(scrollChild)
 
 local emptyStateText = scrollChild:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-emptyStateText:SetPoint("TOP", scrollChild, "TOP", 0, -80)
+emptyStateText:SetPoint("TOP", scrollChild, "TOP", 0, -70)
 emptyStateText:SetWidth(420)
 emptyStateText:SetJustifyH("CENTER")
 emptyStateText:SetJustifyV("TOP")
@@ -309,7 +311,7 @@ emptyStateText:SetTextColor(0.78, 0.78, 0.78)
 emptyStateText:Hide()
 
 -- Browser mode: sticky panel that floats above the scroll area, holding applied (pending) groups
-local stickyPanel = CreateFrame("Frame", nil, OAK_LFG, "InsetFrameTemplate")
+local stickyPanel = CreateFrame("Frame", nil, OAK_LFG, not IS_MODERN and "InsetFrameTemplate" or nil)
 stickyPanel:SetFrameLevel(OAK_LFG:GetFrameLevel() + 5)
 stickyPanel:Hide()
 local stickyRows = {}
@@ -319,18 +321,8 @@ stickySeparatorLine:SetHeight(2)
 stickySeparatorLine:SetFrameLevel(OAK_LFG:GetFrameLevel() + 6)
 local _ssLineTex = stickySeparatorLine:CreateTexture(nil, "OVERLAY")
 _ssLineTex:SetAllPoints(stickySeparatorLine)
-_ssLineTex:SetColorTexture(addonTable.ClassColor.r * (addonTable.OAK_COLOR_STICKY_ACCENT and addonTable.OAK_COLOR_STICKY_ACCENT[1] or 0.9), addonTable.ClassColor.g * (addonTable.OAK_COLOR_STICKY_ACCENT and addonTable.OAK_COLOR_STICKY_ACCENT[2] or 0.9), addonTable.ClassColor.b * (addonTable.OAK_COLOR_STICKY_ACCENT and addonTable.OAK_COLOR_STICKY_ACCENT[3] or 0.9), addonTable.OAK_COLOR_STICKY_ACCENT and addonTable.OAK_COLOR_STICKY_ACCENT[4] or 1.0)
 stickySeparatorLine:Hide()
 local stickyPanelHeight = 0
-
--- (kept for safety, no longer shown in browser mode since applied rows move to sticky panel)
-local browserAppliedSeparator = CreateFrame("Frame", nil, scrollChild)
-browserAppliedSeparator:SetHeight(3)
-browserAppliedSeparator:SetFrameLevel(scrollChild:GetFrameLevel() + 20)
-local _bsepTex = browserAppliedSeparator:CreateTexture(nil, "OVERLAY")
-_bsepTex:SetAllPoints(browserAppliedSeparator)
-_bsepTex:SetColorTexture(addonTable.ClassColor.r * (addonTable.OAK_COLOR_STICKY_ACCENT_SOFT and addonTable.OAK_COLOR_STICKY_ACCENT_SOFT[1] or 0.7), addonTable.ClassColor.g * (addonTable.OAK_COLOR_STICKY_ACCENT_SOFT and addonTable.OAK_COLOR_STICKY_ACCENT_SOFT[2] or 0.7), addonTable.ClassColor.b * (addonTable.OAK_COLOR_STICKY_ACCENT_SOFT and addonTable.OAK_COLOR_STICKY_ACCENT_SOFT[3] or 0.7), addonTable.OAK_COLOR_STICKY_ACCENT_SOFT and addonTable.OAK_COLOR_STICKY_ACCENT_SOFT[4] or 0.9)
-browserAppliedSeparator:Hide()
 
 local applicantContextBar = CreateFrame("Frame", nil, OAK_LFG, "InsetFrameTemplate")
 applicantContextBar:SetPoint("TOPLEFT", OAK_LFG, "TOPLEFT", 1, -31)
@@ -356,7 +348,7 @@ applicantListingActivity:SetTextColor(0.75, 0.75, 0.75)
 applicantListingActivity:SetWordWrap(false)
 
 local SCROLL_BOTTOM_APPLICANT = 35
-local SCROLL_BOTTOM_BROWSER   = 60  -- extra room for the quick signup bar above the footer
+local SCROLL_BOTTOM_BROWSER   = IS_MODERN and 64 or 60  -- extra room for the quick signup bar above the footer
 
 local function GetThemeLayoutPad()
     return addonTable.GetThemeFramePadding and addonTable.GetThemeFramePadding() or 0
@@ -402,24 +394,37 @@ local function UpdateApplicantContextLayout()
     scrollFrame:ClearAllPoints()
     scrollFrame:SetPoint("TOPLEFT", OAK_LFG, "TOPLEFT", 10 + pad, SCROLL_TOP_OFFSET - stickyOffset)
     scrollFrame:SetPoint("BOTTOMRIGHT", OAK_LFG, "BOTTOMRIGHT", -25 - pad, bottomOffset)
+
+    if IS_MODERN then
+        scrollBar:ClearAllPoints()
+        scrollBar:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", 7, 18)
+        scrollBar:SetPoint("BOTTOMLEFT", scrollFrame, "BOTTOMRIGHT", 7, -18)
+    end
 end
 
 local function UpdateApplicantContextBar()
-    local isApplicantMode = not IsBrowserMode()
+    local isBrowser = IsBrowserMode()
     local listingContext = addonTable.UpdateListingContext and addonTable.UpdateListingContext() or addonTable.CurrentListingContext
     local entryInfo = listingContext and listingContext.entryInfo or nil
     local activityInfo = listingContext and listingContext.activityInfo or nil
 
     local titleText = tostring((entryInfo and entryInfo.name) or "")
     local activityText = tostring((activityInfo and (activityInfo.fullName or activityInfo.shortName)) or "")
+    local hasListing = not isBrowser and (titleText ~= "" or activityText ~= "")
+    if titleText == "" then
+        titleText = L["Current Listing"]
+    end
 
-    local shouldShow = isApplicantMode and (titleText ~= "" or activityText ~= "")
-    if shouldShow then
-        applicantListingTitle:SetText(titleText ~= "" and titleText or "Current Listing")
-        applicantListingActivity:SetText(activityText)
-        applicantContextBar:Show()
+    if IS_MODERN then
+        if isBrowser then
+            addonTable.SetModernTitle(addonTable.GetBrowserCategoryConfig().label)
+        else
+            addonTable.SetModernTitle(titleText, activityText)
+        end
     else
-        applicantContextBar:Hide()
+        applicantListingTitle:SetText(titleText)
+        applicantListingActivity:SetText(activityText)
+        applicantContextBar:SetShown(hasListing)
     end
 
     UpdateApplicantContextLayout()
@@ -496,13 +501,6 @@ local function ApplyFooterInsets()
 end
 ApplyFooterInsets()
 
-local function GetFooterButtonYOffset()
-    if GetThemeLayoutPad() > 0 then
-        return 2
-    end
-    return 0
-end
-
 local lustText = footer:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 lustText:SetPoint("LEFT", footer, "LEFT", 0, 0)
 local brezText = footer:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
@@ -515,186 +513,103 @@ groupCountText:SetTextColor(0.75, 0.75, 0.75)
 groupCountText:Hide()
 addonTable.groupCountText = groupCountText
 
-local lfgBtn = addonTable.CreateFlatButton(footer, L["LFG"], 40)
-lfgBtn.isBrowserFooterControl = true
-lfgBtn:SetAutoWidth(32, 50, 10)
-lfgBtn:SetScript("OnClick", function()
-    addonTable.ToggleQueuePanel("dungeon")
-end)
-lfgBtn:SetScript("OnEnter", function(self)
-    self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(LOOKING_FOR_DUNGEON_PVEFRAME, 1, 1, 1)
-    GameTooltip:Show()
-end)
-lfgBtn:SetScript("OnLeave", function(self)
-    self:SetBackdropBorderColor(0, 0, 0, 1)
-    GameTooltip:Hide()
-end)
-
-local lfrBtn = addonTable.CreateFlatButton(footer, L["LFR"], 40)
-lfrBtn.isBrowserFooterControl = true
-lfrBtn:SetAutoWidth(32, 50, 10)
-lfrBtn:SetScript("OnClick", function()
-    addonTable.ToggleQueuePanel("raid")
-end)
-lfrBtn:SetScript("OnEnter", function(self)
-    self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(RAID_FINDER_PVEFRAME, 1, 1, 1)
-    GameTooltip:Show()
-end)
-lfrBtn:SetScript("OnLeave", function(self)
-    self:SetBackdropBorderColor(0, 0, 0, 1)
-    GameTooltip:Hide()
-end)
-
-local suppBtn = addonTable.CreateFlatButton(footer, L["Supporters & Links"], 150)
-suppBtn:SetAutoWidth(110, 156, 10)
-suppBtn:SetPoint("CENTER", footer, "CENTER", 18, GetFooterButtonYOffset())
-lfrBtn:SetPoint("RIGHT", suppBtn, "LEFT", -2, 0)
-lfgBtn:SetPoint("RIGHT", lfrBtn, "LEFT", -2, 0)
-suppBtn:SetScript("OnClick", function()
-    if addonTable.SupportersPanel:IsShown() then
-        addonTable.SupportersPanel:Hide()
-    else
-        addonTable.HideSidePanels()
-        addonTable.SupportersPanel:Show()
-    end
-end)
-
-local optionsBtn = addonTable.CreateCogButton(footer, 22)
-optionsBtn:SetPoint("LEFT", suppBtn, "RIGHT", 3, 0)
-optionsBtn:SetScript("OnEnter", function(self)
-    self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Options"], 1, 1, 1)
-    GameTooltip:AddLine(L["Open shared Oak display options."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsBtn:SetScript("OnLeave", function(self)
-    self:SetBackdropBorderColor(0, 0, 0, 1)
-    GameTooltip:Hide()
-end)
-optionsBtn:SetScript("OnClick", function()
-    if addonTable.ToggleOptionsPanel then
-        addonTable.ToggleOptionsPanel()
-    end
-end)
-
-local listBtn = addonTable.CreateFlatButton(footer, L["List"], 42)
-listBtn.isBrowserFooterControl = true
-listBtn:SetAutoWidth(34, 50, 10)
-listBtn:SetPoint("LEFT", optionsBtn, "RIGHT", 3, 0)
-listBtn:SetScript("OnEnter", function(self)
-    self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(START_A_GROUP, 1, 1, 1)
-    GameTooltip:AddLine(L["List your group in any category without leaving Oak."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-listBtn:SetScript("OnLeave", function(self)
-    self:SetBackdropBorderColor(0, 0, 0, 1)
-    GameTooltip:Hide()
-end)
-
-local pvpBtn = addonTable.CreateFlatButton(footer, L["PvP"], 42)
-pvpBtn.isBrowserFooterControl = true
-addonTable.PvpFooterButton = pvpBtn
-pvpBtn:SetAutoWidth(34, 50, 10)
-pvpBtn:SetPoint("LEFT", listBtn, "RIGHT", 2, 0)
-pvpBtn:SetScript("OnClick", function()
-    addonTable.ToggleQueuePanel("pvp")
-end)
-pvpBtn:SetScript("OnEnter", function(self)
-    self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(PLAYER_V_PLAYER, 1, 1, 1)
-    GameTooltip:Show()
-end)
-pvpBtn:SetScript("OnLeave", function(self)
-    self:SetBackdropBorderColor(0, 0, 0, 1)
-    GameTooltip:Hide()
-end)
-
-listBtn:SetScript("OnClick", function()
-    addonTable.ToggleListingPanel()
-end)
-
 local footerVersionText = footer:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 footerVersionText:SetPoint("RIGHT", footer, "RIGHT", -2, 0)
-footerVersionText:SetText(addonTable.VersionText and addonTable.VersionText:GetText() or "")
+footerVersionText:SetText(addonTable.VersionText:GetText())
 
-local mythicPanelBtn = addonTable.CreateFlatButton(footer, L["Mythic+ Short"], 40)
-mythicPanelBtn:SetAutoWidth(28, 42, 8)
-mythicPanelBtn:SetPoint("RIGHT", suppBtn, "LEFT", -2, 0)
-lfrBtn:ClearAllPoints()
-lfrBtn:SetPoint("RIGHT", mythicPanelBtn, "LEFT", -2, 0)
-lfgBtn:ClearAllPoints()
-lfgBtn:SetPoint("RIGHT", lfrBtn, "LEFT", -2, 0)
-mythicPanelBtn:SetScript("OnClick", function()
-    if addonTable.IsRestrictedCombatInInstance and addonTable.IsRestrictedCombatInInstance() then
-        if UIErrorsFrame and addonTable.GetRestrictedCombatTooltipText then
-            UIErrorsFrame:AddMessage(addonTable.GetRestrictedCombatTooltipText("The Mythic+ panel"), 1, 0.35, 0.35)
-        end
-        return
+-- The modern theme has a navigation rail instead of footer buttons.
+if not IS_MODERN then
+    local yOffset = GetThemeLayoutPad() > 0 and 2 or 0
+    local browserButtons, autoWidthButtons = {}, {}
+
+    local function CreateFooterButton(label, minWidth, maxWidth, tooltip, detail, onClick)
+        local button = addonTable.CreateFlatButton(footer, label, maxWidth)
+        button:SetAutoWidth(minWidth, maxWidth, 10)
+        button:SetScript("OnClick", onClick)
+        button:SetScript("OnEnter", function(self)
+            self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(tooltip, 1, 1, 1)
+            if detail then
+                GameTooltip:AddLine(detail, 1, 1, 1, true)
+            end
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", function(self)
+            self:SetBackdropBorderColor(0, 0, 0, 1)
+            GameTooltip:Hide()
+        end)
+        table.insert(autoWidthButtons, button)
+        return button
     end
-    if addonTable.ToggleMythicPlusPanel then
+
+    local linksButton = CreateFooterButton(L["Supporters & Links"], 110, 156, L["Supporters & Links"], nil, function()
+        addonTable.ToggleSupportersPanel()
+    end)
+    local mythicButton = CreateFooterButton(L["Mythic+ Short"], 28, 42, L["Mythic+ Overview"], L["Open your condensed Mythic+ score, dungeon, affix, and vault panel."], function()
         addonTable.ToggleMythicPlusPanel()
+    end)
+    local raidButton = CreateFooterButton(L["LFR"], 32, 50, RAID_FINDER_PVEFRAME, nil, function()
+        addonTable.ToggleQueuePanel("raid")
+    end)
+    local dungeonButton = CreateFooterButton(L["LFG"], 32, 50, LOOKING_FOR_DUNGEON_PVEFRAME, nil, function()
+        addonTable.ToggleQueuePanel("dungeon")
+    end)
+    local listButton = CreateFooterButton(L["List"], 34, 50, START_A_GROUP, L["List your group in any category without leaving Oak."], function()
+        addonTable.ToggleListingPanel()
+    end)
+    local pvpButton = CreateFooterButton(L["PvP"], 34, 50, PLAYER_V_PLAYER, nil, function()
+        addonTable.ToggleQueuePanel("pvp")
+    end)
+    addonTable.PvpFooterButton = pvpButton
+    for _, button in ipairs({ raidButton, dungeonButton, listButton, pvpButton }) do
+        table.insert(browserButtons, button)
     end
-end)
-mythicPanelBtn:SetScript("OnEnter", function(self)
-    self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Mythic+ Overview"], 1, 1, 1)
-    if addonTable.IsRestrictedCombatInInstance and addonTable.IsRestrictedCombatInInstance() then
-        if addonTable.AddRestrictedCombatTooltipLine then
-            addonTable.AddRestrictedCombatTooltipLine(GameTooltip, "The Mythic+ panel")
+
+    local optionsButton = addonTable.CreateCogButton(footer, 22)
+    optionsButton:SetScript("OnEnter", function(self)
+        self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Options"], 1, 1, 1)
+        GameTooltip:AddLine(L["Open shared Oak display options."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    optionsButton:SetScript("OnLeave", function(self)
+        self:SetBackdropBorderColor(0, 0, 0, 1)
+        GameTooltip:Hide()
+    end)
+    optionsButton:SetScript("OnClick", function()
+        addonTable.ToggleOptionsPanel()
+    end)
+
+    linksButton:SetPoint("CENTER", footer, "CENTER", 18, yOffset)
+    mythicButton:SetPoint("RIGHT", linksButton, "LEFT", -2, 0)
+    raidButton:SetPoint("RIGHT", mythicButton, "LEFT", -2, 0)
+    dungeonButton:SetPoint("RIGHT", raidButton, "LEFT", -2, 0)
+    optionsButton:SetPoint("LEFT", linksButton, "RIGHT", 3, 0)
+    listButton:SetPoint("LEFT", optionsButton, "RIGHT", 3, 0)
+    pvpButton:SetPoint("LEFT", listButton, "RIGHT", 2, 0)
+
+    function addonTable.RefreshFooterButtonWidths()
+        for _, button in ipairs(autoWidthButtons) do
+            button:RefreshAutoWidth()
         end
-    else
-        GameTooltip:AddLine(L["Open your condensed Mythic+ score, dungeon, affix, and vault panel."], 1, 1, 1, true)
     end
-    GameTooltip:Show()
-end)
-mythicPanelBtn:SetScript("OnLeave", function(self)
-    self:SetBackdropBorderColor(0, 0, 0, 1)
-    GameTooltip:Hide()
-end)
+    addonTable.RefreshFooterButtonWidths()
 
-local function RefreshFooterButtonWidths()
-    if lfgBtn.RefreshAutoWidth then lfgBtn:RefreshAutoWidth() end
-    if lfrBtn.RefreshAutoWidth then lfrBtn:RefreshAutoWidth() end
-    if suppBtn.RefreshAutoWidth then suppBtn:RefreshAutoWidth() end
-    if listBtn.RefreshAutoWidth then listBtn:RefreshAutoWidth() end
-    if pvpBtn.RefreshAutoWidth then pvpBtn:RefreshAutoWidth() end
-    if mythicPanelBtn.RefreshAutoWidth then mythicPanelBtn:RefreshAutoWidth() end
-end
-addonTable.RefreshFooterButtonWidths = RefreshFooterButtonWidths
-
-local function UpdateFooterActionVisibility()
-    local isBrowser = IsBrowserMode()
-    local hasActiveListing = C_LFGList and C_LFGList.HasActiveEntryInfo and C_LFGList.HasActiveEntryInfo()
-    if isBrowser then
-        lfgBtn:Show()
-        lfrBtn:Show()
-        mythicPanelBtn:Show()
-        listBtn:Show()
-        pvpBtn:Show()
-    else
-        lfgBtn:Hide()
-        lfrBtn:Hide()
-        mythicPanelBtn:Show()
-        listBtn:Hide()
-        pvpBtn:Hide()
+    function addonTable.UpdateFooterActionVisibility()
+        for _, button in ipairs(browserButtons) do
+            button:SetShown(IsBrowserMode())
+        end
     end
+    addonTable.UpdateFooterActionVisibility()
 end
-addonTable.UpdateFooterActionVisibility = UpdateFooterActionVisibility
-UpdateFooterActionVisibility()
-RefreshFooterButtonWidths()
 
 function addonTable.UpdateGroupBuffs()
     local isBrowser = IsBrowserMode()
-    UpdateFooterActionVisibility()
+    if addonTable.UpdateFooterActionVisibility then
+        addonTable.UpdateFooterActionVisibility()
+    end
 
     if isBrowser then
         -- Browser mode: show group count, hide lust/brez indicators
@@ -870,25 +785,7 @@ local R_SPEC   = RowColumn(C_SPEC)
 local R_ILVL   = RowColumn(C_ILVL)
 local R_RATING = RowColumn(C_RATING)
 local R_KEY    = RowColumn(C_KEY)
-local R_NOTE   = RowColumn(C_NOTE)
-local BR_DUNGEON = RowColumn(B_DUNGEON)
 local BR_COMP    = RowColumn(B_COMP)
-local BR_TITLE   = RowColumn(B_TITLE)
-local BR_RATING  = RowColumn(B_RATING)
-local BR_AGE     = RowColumn(B_AGE)
-local BR_NOTE    = RowColumn(B_NOTE)
-local BR_PVP_ARENA  = RowColumn(B_PVP_ARENA)
-local BR_PVP_COMP   = RowColumn(B_PVP_COMP)
-local BR_PVP_TITLE  = RowColumn(B_PVP_TITLE)
-local BR_PVP_RATING = RowColumn(B_PVP_RATING)
-local BR_PVP_AGE    = RowColumn(B_PVP_AGE)
-local BR_PVP_NOTE   = RowColumn(B_PVP_NOTE)
-local BR_RBG_ACTIVITY = RowColumn(B_RBG_ACTIVITY)
-local BR_RBG_COMP     = RowColumn(B_RBG_COMP)
-local BR_RBG_TITLE    = RowColumn(B_RBG_TITLE)
-local BR_RBG_RATING   = RowColumn(B_RBG_RATING)
-local BR_RBG_AGE      = RowColumn(B_RBG_AGE)
-local BR_RBG_NOTE     = RowColumn(B_RBG_NOTE)
 
 -- Raid browser column constants: Raid | Difficulty | Comp | Title | Kills | Age | Notes
 local B_RAID_NAME  = { x = 10,  w = 120, align = "LEFT"   }  -- [10,  130]
@@ -903,17 +800,6 @@ local B_RAID_TITLE_COLLAPSED = { x = 298, w = 95, align = "LEFT"   }  -- [298, 3
 local B_RAID_KILLS_COLLAPSED = { x = 393, w = 42, align = "CENTER" }  -- [393, 435]
 local B_RAID_AGE_COLLAPSED   = { x = 435, w = 34, align = "CENTER" }  -- [435, 469]
 local B_RAID_NOTE_COLLAPSED  = { x = 469, w = 31, align = "LEFT"   }  -- [469, 500]
-local BR_RAID_NAME  = RowColumn(B_RAID_NAME)
-local BR_RAID_DIFF  = RowColumn(B_RAID_DIFF)
-local BR_RAID_COMP  = RowColumn(B_RAID_COMP)
-local BR_RAID_TITLE = RowColumn(B_RAID_TITLE)
-local BR_RAID_KILLS = RowColumn(B_RAID_KILLS)
-local BR_RAID_AGE   = RowColumn(B_RAID_AGE)
-local BR_RAID_NOTE  = RowColumn(B_RAID_NOTE)
-local BR_RAID_TITLE_COLLAPSED = RowColumn(B_RAID_TITLE_COLLAPSED)
-local BR_RAID_KILLS_COLLAPSED = RowColumn(B_RAID_KILLS_COLLAPSED)
-local BR_RAID_AGE_COLLAPSED   = RowColumn(B_RAID_AGE_COLLAPSED)
-local BR_RAID_NOTE_COLLAPSED  = RowColumn(B_RAID_NOTE_COLLAPSED)
 
 local function CopyColumn(column)
     return { x = column.x, w = column.w, align = column.align }
@@ -1193,7 +1079,6 @@ local function ResolveSpecID(specID, specName, className)
 end
 
 local headers = {}
-local keyHeader
 function addonTable.UpdateHeaderVisuals()
     addonTable.ApplySavedSortForCurrentMode()
 
@@ -1414,9 +1299,18 @@ function addonTable.UpdateHeaderVisuals()
         end
 
         if addonTable.CurrentSortBy == header.sortKey then
-            header.arrow:SetTexture(addonTable.CurrentIsAscending and "Interface\\BUTTONS\\Arrow-Up-Up" or "Interface\\BUTTONS\\Arrow-Down-Up")
+            if IS_MODERN then
+                addonTable.SetIcon(header.arrow, "chevron", addonTable.CurrentIsAscending)
+                header.arrow:SetVertexColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b)
+                header.text:SetTextColor(1, 1, 1)
+            else
+                header.arrow:SetTexture(addonTable.CurrentIsAscending and "Interface\\BUTTONS\\Arrow-Up-Up" or "Interface\\BUTTONS\\Arrow-Down-Up")
+            end
             header.arrow:Show()
         else
+            if IS_MODERN then
+                header.text:SetTextColor(unpack(addonTable.OAK_COLOR_TEXT_MUTED))
+            end
             header.arrow:Hide()
         end
     end
@@ -1426,19 +1320,21 @@ local function CreateHeader(label, sortKey, column)
     local btn = CreateFrame("Button", nil, OAK_LFG, "BackdropTemplate")
     btn:SetSize(column.w, 22)
     btn:SetPoint("TOPLEFT", OAK_LFG, "TOPLEFT", column.x, HEADER_TOP_OFFSET)
-    btn:SetBackdrop({
-        bgFile = "Interface\\Buttons\\WHITE8X8",
-        edgeFile = "Interface\\Buttons\\WHITE8X8",
-        edgeSize = 1,
-        insets = { left = 0, right = 0, top = 0, bottom = 0 }
-    })
-    btn:SetBackdropColor(0.18, 0.18, 0.18, 0.95)
-    btn:SetBackdropBorderColor(0.36, 0.36, 0.36, 0.8)
+    if not IS_MODERN then
+        btn:SetBackdrop({
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = 1,
+            insets = { left = 0, right = 0, top = 0, bottom = 0 }
+        })
+        btn:SetBackdropColor(0.18, 0.18, 0.18, 0.95)
+        btn:SetBackdropBorderColor(0.36, 0.36, 0.36, 0.8)
+    end
     btn:EnableMouse(true)
     btn:SetFrameLevel(OAK_LFG:GetFrameLevel() + 10)
     
     btn.baseText = label; btn.sortKey = sortKey
-    btn.text = btn:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
+    btn.text = btn:CreateFontString(nil, "OVERLAY", IS_MODERN and "SorterClassic_FontSmall" or "SorterClassic_FontRegular")
     local leftPadding = (column.align == "LEFT") and 6 or 2
     local rightPadding = (column.align == "LEFT") and 12 or 2
     btn.text:SetPoint("LEFT", btn, "LEFT", leftPadding, 0)
@@ -1466,7 +1362,11 @@ local function CreateHeader(label, sortKey, column)
     btn:SetScript("OnEnter", function(self)
         local title, description = GetHeaderTooltipData(self.sortKey)
         if title and description then
-            self:SetBackdropBorderColor(0.72, 0.58, 0.18, 0.95)
+            if IS_MODERN then
+                self.text:SetTextColor(1, 1, 1)
+            else
+                self:SetBackdropBorderColor(0.72, 0.58, 0.18, 0.95)
+            end
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
             GameTooltip:SetText(title, 1, 1, 1)
             GameTooltip:AddLine(description, 1, 1, 1, true)
@@ -1475,13 +1375,14 @@ local function CreateHeader(label, sortKey, column)
         end
     end)
     btn:SetScript("OnLeave", function(self)
-        self:SetBackdropBorderColor(0.36, 0.36, 0.36, 0.8)
+        if not IS_MODERN then
+            self:SetBackdropBorderColor(0.36, 0.36, 0.36, 0.8)
+        elseif addonTable.CurrentSortBy ~= self.sortKey then
+            self.text:SetTextColor(unpack(addonTable.OAK_COLOR_TEXT_MUTED))
+        end
         GameTooltip:Hide()
     end)
     table.insert(headers, btn)
-    if sortKey == "key" then
-        keyHeader = btn
-    end
     return btn
 end
 
@@ -1667,24 +1568,47 @@ addonTable.GetBrowserSpecSlotPlayers = function(result)
     return slots
 end
 
-local function GetBrowserRowColor(result, isAltColor)
-    local opacity = addonTable.GetWindowOpacity and addonTable.GetWindowOpacity() or 1
-    local rowAlpha = 0.70 + (math.max(0.35, math.min(1.0, opacity)) * 0.12)
-    if result.isRoleFilled then
-        return 0.28, 0.22, 0.11, rowAlpha
-    end
-    if addonTable.IsBrowserResultApplied(result) then
-        return 0.14, 0.22, 0.14, rowAlpha
-    end
-    if addonTable.IsDeclinedStatus and addonTable.IsDeclinedStatus(result.applicationStatus) then
-        return 0.24, 0.12, 0.12, rowAlpha
-    end
-    if (result.numBNetFriends or 0) > 0 or (result.numCharFriends or 0) > 0 then
-        return 0.13, 0.17, 0.24, rowAlpha
+-- Row colors by status: the classic fill, then the modern bar and tint.
+local ROW_STATUS = {
+    filled = { { 0.28, 0.22, 0.11 }, { 1.00, 0.76, 0.30 } },
+    applied = { { 0.14, 0.22, 0.14 }, { 0.36, 0.85, 0.47 } },
+    declined = { { 0.24, 0.12, 0.12 }, { 0.90, 0.30, 0.26 } },
+    friend = { { 0.13, 0.17, 0.24 }, { 0.38, 0.66, 1.00 } },
+    cancelled = { { 0.20, 0.20, 0.20 }, { 0.55, 0.55, 0.55 } },
+    unavailable = { { 0.22, 0.08, 0.08 }, { 0.90, 0.30, 0.26 } },
+}
+
+local function PaintRow(row, status, isAltColor)
+    local colors = status and ROW_STATUS[status]
+    if IS_MODERN then
+        row.bar:SetShown(colors ~= nil)
+        if colors then
+            local r, g, b = unpack(colors[2])
+            row.bar:SetColorTexture(r, g, b, 1)
+            row.bg:SetColorTexture(r, g, b, 0.10)
+        else
+            row.bg:SetColorTexture(1, 1, 1, isAltColor and 0.025 or 0)
+        end
+        return
     end
 
-    local color = isAltColor and addonTable.ROW_COLOR_B or addonTable.ROW_COLOR_A
-    return color[1], color[2], color[3], rowAlpha
+    local opacity = math.max(0.35, math.min(1.0, addonTable.GetWindowOpacity()))
+    local color = colors and colors[1] or (isAltColor and addonTable.ROW_COLOR_B or addonTable.ROW_COLOR_A)
+    row.bg:SetColorTexture(color[1], color[2], color[3], 0.70 + opacity * 0.12)
+end
+
+local function GetBrowserRowStatus(result)
+    if result.isUnavailable then
+        return "unavailable"
+    elseif result.isRoleFilled then
+        return "filled"
+    elseif addonTable.IsBrowserResultApplied(result) then
+        return "applied"
+    elseif addonTable.IsDeclinedStatus(result.applicationStatus) then
+        return "declined"
+    elseif (result.numBNetFriends or 0) > 0 or (result.numCharFriends or 0) > 0 then
+        return "friend"
+    end
 end
 
 local function GetApplicantStatusText(group)
@@ -1701,20 +1625,14 @@ local function GetApplicantStatusText(group)
     return nil
 end
 
-local function GetApplicantRowColor(group, isAltColor)
-    local opacity = addonTable.GetWindowOpacity and addonTable.GetWindowOpacity() or 1
-    local rowAlpha = 0.70 + (math.max(0.35, math.min(1.0, opacity)) * 0.12)
-    if addonTable.IsCancelledStatus and addonTable.IsCancelledStatus(group and group.applicationStatus) then
-        return 0.20, 0.20, 0.20, rowAlpha
+local function GetApplicantRowStatus(group)
+    if addonTable.IsCancelledStatus(group.applicationStatus) then
+        return "cancelled"
+    elseif addonTable.IsDeclinedStatus(group.applicationStatus) then
+        return "declined"
+    elseif GetApplicantStatusText(group) then
+        return "applied"
     end
-    if addonTable.IsDeclinedStatus and addonTable.IsDeclinedStatus(group and group.applicationStatus) then
-        return 0.22, 0.10, 0.10, rowAlpha
-    end
-    if GetApplicantStatusText(group) then
-        return 0.14, 0.22, 0.14, rowAlpha
-    end
-    local color = isAltColor and addonTable.ROW_COLOR_B or addonTable.ROW_COLOR_A
-    return color[1], color[2], color[3], rowAlpha
 end
 
 CreateHeader(L["Role"], "role", C_ROLE)
@@ -1784,63 +1702,12 @@ local function UpdateNotesToggleVisual()
 end
 
 addonTable.RegisterThemeRefresh("ui_rows_theme", function()
-    local pad = addonTable.GetThemeFramePadding and addonTable.GetThemeFramePadding() or 0
-    local scrollRightOffset = -6
-    local scrollBottomOffset = 33
-    local isClassic = addonTable.IsClassicTheme and addonTable.IsClassicTheme()
-    if isClassic or (addonTable.GetThemeStyle and (addonTable.GetThemeStyle() == "BLIZZARD" or addonTable.GetThemeStyle() == "BLIZZARD_GRAY")) then
-        scrollRightOffset = -6
-        scrollBottomOffset = 33
-    else
-        scrollRightOffset = -12 - pad
-        scrollBottomOffset = 35 + pad
-    end
-    if browserPaneBg then
-        if isClassic then
-            browserPaneBg:SetVertexColor(0.04, 0.04, 0.04, 0.72)
-            browserPaneBg:Show()
-        else
-            browserPaneBg:Hide()
-        end
-    end
-    ApplyApplicantContextInsets()
-    ApplyFooterInsets()
-    suppBtn:ClearAllPoints()
-    suppBtn:SetPoint("CENTER", footer, "CENTER", 18, GetFooterButtonYOffset())
-    mythicPanelBtn:ClearAllPoints()
-    mythicPanelBtn:SetPoint("RIGHT", suppBtn, "LEFT", -2, 0)
-    lfrBtn:ClearAllPoints()
-    lfrBtn:SetPoint("RIGHT", mythicPanelBtn, "LEFT", -2, 0)
-    lfgBtn:ClearAllPoints()
-    lfgBtn:SetPoint("RIGHT", lfrBtn, "LEFT", -2, 0)
-    optionsBtn:ClearAllPoints()
-    optionsBtn:SetPoint("LEFT", suppBtn, "RIGHT", 3, 0)
-    listBtn:ClearAllPoints()
-    listBtn:SetPoint("LEFT", optionsBtn, "RIGHT", 3, 0)
-    pvpBtn:ClearAllPoints()
-    pvpBtn:SetPoint("LEFT", listBtn, "RIGHT", 2, 0)
-    if addonTable.RefreshFooterButtonWidths then
-        addonTable.RefreshFooterButtonWidths()
-    end
-    stickyPanel:SetBackdropColor(unpack(addonTable.OAK_COLOR_STICKY or {0.05, 0.10, 0.05, 0.95}))
-    applicantContextBar:SetBackdropColor(unpack(addonTable.OAK_COLOR_CONTEXT or {0.08, 0.08, 0.10, 0.75}))
-    _ssLineTex:SetColorTexture(addonTable.ClassColor.r * (addonTable.OAK_COLOR_STICKY_ACCENT and addonTable.OAK_COLOR_STICKY_ACCENT[1] or 0.9), addonTable.ClassColor.g * (addonTable.OAK_COLOR_STICKY_ACCENT and addonTable.OAK_COLOR_STICKY_ACCENT[2] or 0.9), addonTable.ClassColor.b * (addonTable.OAK_COLOR_STICKY_ACCENT and addonTable.OAK_COLOR_STICKY_ACCENT[3] or 0.9), addonTable.OAK_COLOR_STICKY_ACCENT and addonTable.OAK_COLOR_STICKY_ACCENT[4] or 1.0)
-    if scrollBar then
-        if addonTable.ApplyScrollBarChrome then
-            addonTable.ApplyScrollBarChrome(scrollBar)
-        end
-        scrollBar:ClearAllPoints()
-        scrollBar:SetPoint("TOPRIGHT", OAK_LFG, "TOPRIGHT", scrollRightOffset, SCROLL_TOP_OFFSET - (isClassic and 4 or 1))
-        scrollBar:SetPoint("BOTTOMRIGHT", OAK_LFG, "BOTTOMRIGHT", scrollRightOffset, isClassic and (scrollBottomOffset + 4) or scrollBottomOffset)
-    end
-    _bsepTex:SetColorTexture(addonTable.ClassColor.r * (addonTable.OAK_COLOR_STICKY_ACCENT_SOFT and addonTable.OAK_COLOR_STICKY_ACCENT_SOFT[1] or 0.7), addonTable.ClassColor.g * (addonTable.OAK_COLOR_STICKY_ACCENT_SOFT and addonTable.OAK_COLOR_STICKY_ACCENT_SOFT[2] or 0.7), addonTable.ClassColor.b * (addonTable.OAK_COLOR_STICKY_ACCENT_SOFT and addonTable.OAK_COLOR_STICKY_ACCENT_SOFT[3] or 0.7), addonTable.OAK_COLOR_STICKY_ACCENT_SOFT and addonTable.OAK_COLOR_STICKY_ACCENT_SOFT[4] or 0.9)
+    local accent = addonTable.ClassColor
+    browserPaneBg:SetShown(not IS_MODERN)
+    _ssLineTex:SetColorTexture(accent.r, accent.g, accent.b, 0.8)
+    addonTable.ApplyScrollBarChrome(scrollBar)
     UpdateNotesToggleVisual()
-    if addonTable.RefreshBrowserResponsiveLayout then
-        addonTable.RefreshBrowserResponsiveLayout()
-    end
-    if addonTable.UpdateDisplay then
-        addonTable.UpdateDisplay()
-    end
+    addonTable.RefreshBrowserResponsiveLayout()
 end)
 
 notesToggleBtn:SetScript("OnEnter", function(self)
@@ -1910,7 +1777,7 @@ local function SetFrameWidthPreservingLeft(targetWidth, preserveLeftEdge)
     elseif OakLFGSorterDB and OakLFGSorterDB.hideNotes then
         maxWidth = minWidth
     end
-    OAK_LFG:SetResizeBounds(minWidth, 444, maxWidth, 800)
+    OAK_LFG:SetResizeBounds(minWidth, MIN_FRAME_HEIGHT, maxWidth, 800)
     if preserveLeftEdge then
         local oldLeft = OAK_LFG:GetLeft()
         local oldBottom = OAK_LFG:GetBottom()
@@ -2042,20 +1909,6 @@ local function GetMemberRatingDisplay(member)
     end
 
     return ratingStr
-end
-
-local function GetRaidProgressFraction(progress)
-    if type(progress) ~= "table" then
-        return "--"
-    end
-
-    local text = tostring(progress.longText or progress.displayText or "")
-    local fraction = text:match("(%d+/%d+)")
-    if fraction and fraction ~= "" then
-        return fraction
-    end
-
-    return "--"
 end
 
 local function GetMemberSecondaryDisplay(member)
@@ -2210,18 +2063,6 @@ local function GetColoredRaidDifficultyLabel(label)
         return "|cffff8000" .. text .. "|r"
     end
     return text
-end
-
-local function GetBrowserSecondaryDisplay(result)
-    local listingMode = GetListingMode()
-
-    if listingMode == "rated_pvp" or listingMode == "pvp" then
-        return result.pvpBracket or "--"
-    elseif listingMode == "raid" or listingMode == "legacy_raid" then
-        return (result.raidListing and result.raidListing.progressText) or "--"
-    end
-
-    return (result.keyLevel and result.keyLevel > 0) and ("+" .. result.keyLevel) or "--"
 end
 
 -- isPvp=true uses larger slot sizes and spacing for spec icons
@@ -2458,6 +2299,18 @@ RefreshBrowserResponsiveLayout = function(options)
 end
 addonTable.RefreshBrowserResponsiveLayout = RefreshBrowserResponsiveLayout
 
+local function PaintEmptyCompSlot(slotFrame)
+    if IS_MODERN then
+        slotFrame:SetBackdropColor(1, 1, 1, 0.03)
+        slotFrame:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
+    else
+        slotFrame:SetBackdropColor(0.08, 0.08, 0.10, 0.95)
+        slotFrame:SetBackdropBorderColor(0, 0, 0, 1)
+    end
+    slotFrame.icon:SetDesaturated(true)
+    slotFrame.icon:SetAlpha(0.35)
+end
+
 local function SetBrowserCompSlot(slotFrame, role, className, filled)
     local coords = addonTable.RoleTexCoords[role]
     if coords then
@@ -2474,11 +2327,7 @@ local function SetBrowserCompSlot(slotFrame, role, className, filled)
         slotFrame.icon:SetDesaturated(false)
         slotFrame.icon:SetAlpha(1.0)
     else
-        -- Empty slot: very dark background, desaturated dim icon
-        slotFrame:SetBackdropColor(0.08, 0.08, 0.10, 0.95)
-        slotFrame:SetBackdropBorderColor(0, 0, 0, 1)
-        slotFrame.icon:SetDesaturated(true)
-        slotFrame.icon:SetAlpha(0.35)
+        PaintEmptyCompSlot(slotFrame)
     end
 end
 
@@ -2523,10 +2372,7 @@ local function SetBrowserCompSlotSpec(slotFrame, specID, className, filled)
             slotFrame.icon:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES")
             slotFrame.icon:SetTexCoord(unpack(coords))
         end
-        slotFrame:SetBackdropColor(0.08, 0.08, 0.10, 0.95)
-        slotFrame:SetBackdropBorderColor(0, 0, 0, 1)
-        slotFrame.icon:SetDesaturated(true)
-        slotFrame.icon:SetAlpha(0.35)
+        PaintEmptyCompSlot(slotFrame)
     end
 end
 
@@ -3203,6 +3049,30 @@ function addonTable.BuildBrowserGroupTooltip(result)
     end
 end
 
+-- "yes" signs up or invites, "no" cancels or declines.
+local function SetActionIcon(button, kind)
+    if button.kind == kind then
+        return
+    end
+    button.kind = kind
+    local isYes = kind == "yes"
+    if IS_MODERN then
+        button:SetNormalTexture(addonTable.ICON_SHEET)
+        button:SetHighlightTexture(addonTable.ICON_SHEET, "ADD")
+        for _, texture in ipairs({ button:GetNormalTexture(), button:GetHighlightTexture() }) do
+            addonTable.SetIcon(texture, isYes and "check" or "close")
+            if isYes then
+                texture:SetVertexColor(0.36, 0.85, 0.47)
+            else
+                texture:SetVertexColor(0.90, 0.36, 0.32)
+            end
+        end
+    else
+        button:SetNormalTexture(isYes and "Interface\\RAIDFRAME\\ReadyCheck-Ready" or "Interface\\RAIDFRAME\\ReadyCheck-NotReady")
+        button:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight")
+    end
+end
+
 CreateRow = function(index, parentOverride, prevRowOverride)
     local parent = parentOverride or scrollChild
     local row = CreateFrame("Button", nil, parent)
@@ -3225,7 +3095,21 @@ CreateRow = function(index, parentOverride, prevRowOverride)
 
     row.hoverBg = row:CreateTexture(nil, "ARTWORK")
     row.hoverBg:SetAllPoints()
-    row.hoverBg:SetColorTexture(1, 1, 1, 0.1)
+    if IS_MODERN then
+        local accent, border = addonTable.ClassColor, addonTable.OAK_COLOR_BORDER
+        row.hoverBg:SetColorTexture(accent.r, accent.g, accent.b, 0.10)
+        row.line = row:CreateTexture(nil, "BORDER")
+        row.line:SetPoint("BOTTOMLEFT")
+        row.line:SetPoint("BOTTOMRIGHT")
+        row.line:SetHeight(1)
+        row.line:SetColorTexture(border[1], border[2], border[3], 0.5)
+        row.bar = row:CreateTexture(nil, "ARTWORK")
+        row.bar:SetPoint("TOPLEFT")
+        row.bar:SetPoint("BOTTOMLEFT")
+        row.bar:SetWidth(2)
+    else
+        row.hoverBg:SetColorTexture(1, 1, 1, 0.1)
+    end
     row.hoverBg:Hide()
 
     row:SetScript("OnEnter", function(self) 
@@ -3616,8 +3500,7 @@ CreateRow = function(index, parentOverride, prevRowOverride)
     row.declineBtn = CreateFrame("Button", nil, row)
     row.declineBtn:SetSize(20, 20)
     row.declineBtn:SetPoint("RIGHT", row, "RIGHT", -5, 0)
-    row.declineBtn:SetNormalTexture("Interface\\RAIDFRAME\\ReadyCheck-NotReady")
-    row.declineBtn:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight")
+    SetActionIcon(row.declineBtn, "no")
     row.declineBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(L["Decline"], 1, 0.2, 0.2)
@@ -3635,8 +3518,7 @@ CreateRow = function(index, parentOverride, prevRowOverride)
     row.inviteBtn = CreateFrame("Button", nil, row)
     row.inviteBtn:SetSize(20, 20)
     row.inviteBtn:SetPoint("RIGHT", row.declineBtn, "LEFT", -10, 0)
-    row.inviteBtn:SetNormalTexture("Interface\\RAIDFRAME\\ReadyCheck-Ready")
-    row.inviteBtn:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight")
+    SetActionIcon(row.inviteBtn, "yes")
     -- Static OnClick: handles both browser (apply/cancel) and applicant (invite) modes
     row.inviteBtn:SetScript("OnClick", function(self)
         local r = self:GetParent()
@@ -3666,9 +3548,7 @@ CreateRow = function(index, parentOverride, prevRowOverride)
             else
                 C_LFGList.InviteApplicant(r.groupID)
             end
-            if r.searchResult == nil and r.bg then
-        r.bg:SetColorTexture(0.14, 0.22, 0.14, 0.82)
-            end
+            PaintRow(r, "applied")
             r.applicationStatus = "invited"
             r.groupApplicationStatus = "invited"
             self:Hide()
@@ -4008,11 +3888,7 @@ PopulateBrowserRow = function(row, result, isAltColor)
     row.memberRaidProgress = result.raidProgress  -- non-nil only for raid/legacy_raid mode
     row.regionInfo = result.regionInfo
 
-    if result.isUnavailable then
-        row.bg:SetColorTexture(0.22, 0.08, 0.08, 0.72)
-    else
-        row.bg:SetColorTexture(GetBrowserRowColor(result, isAltColor))
-    end
+    PaintRow(row, GetBrowserRowStatus(result), isAltColor)
 
     -- Use the search context mode to determine layout: world bosses have result.mode="open_world"
     -- but should still render with the raid column layout when searched in a raid context.
@@ -4231,14 +4107,7 @@ PopulateBrowserRow = function(row, result, isAltColor)
     row.declineBtn:Hide()
     local isApplied = addonTable.IsBrowserResultApplied(result)
     row.inviteBtn:SetShown(isApplied or not result.isUnavailable)
-    -- Texture only — OnClick/OnEnter/OnLeave are static handlers set once in CreateRow
-    if result.isUnavailable then
-        row.inviteBtn:SetNormalTexture("Interface\\RAIDFRAME\\ReadyCheck-NotReady")
-    elseif isApplied then
-        row.inviteBtn:SetNormalTexture("Interface\\RAIDFRAME\\ReadyCheck-NotReady")
-    else
-        row.inviteBtn:SetNormalTexture("Interface\\RAIDFRAME\\ReadyCheck-Ready")
-    end
+    SetActionIcon(row.inviteBtn, isApplied and "no" or "yes")
     local inviteTexture = row.inviteBtn:GetNormalTexture()
     if inviteTexture then
         local canApply = isApplied or ((not result.isUnavailable) and CanApplyToSearchResult() and not IsAtApplicationLimit())
@@ -4329,7 +4198,6 @@ function addonTable.UpdateDisplay()
             row.fullComment     = nil
             row.regionInfo      = nil
         end
-        browserAppliedSeparator:Hide()
     end
     emptyStateText:Hide()
 
@@ -4398,10 +4266,15 @@ function addonTable.UpdateDisplay()
         addonTable._browserLiveUpdatePending = nil
 
         -- Update "Showing X of Y groups" in the footer
-        if addonTable.groupCountText then
-            local total = #(addonTable.SearchResults or {})
-            local shown = #activeResults
-            addonTable.groupCountText:SetText(string.format(L["%d of %d Groups"], shown, total))
+        local total, shown = #(addonTable.SearchResults or {}), #activeResults
+        local countText = string.format(L["%d of %d Groups"], shown, total)
+        addonTable.groupCountText:SetText(countText)
+        if IS_MODERN then
+            addonTable.SetModernTitle(addonTable.GetBrowserCategoryConfig().label, countText)
+        end
+        if shown == 0 then
+            emptyStateText:SetText(total > 0 and L["Your filters hide every group that was found."] or L["Press Refresh to search for groups."])
+            emptyStateText:Show()
         end
 
         local stabilizeBrowserOrder = browserFilters.keepUnavailable ~= false
@@ -4433,7 +4306,6 @@ function addonTable.UpdateDisplay()
             result._oakVisibleInCurrentDisplay = nil
         end
 
-        browserAppliedSeparator:Hide()
 
         -- Split activeResults: applied groups go to sticky panel, rest scroll normally
         local appliedResults = {}
@@ -4507,7 +4379,7 @@ function addonTable.UpdateDisplay()
         for _, group in ipairs(activeGroups) do
             local isMulti = group.numMembers > 1
             local actionRowIndex = isMulti and math.ceil(group.numMembers / 2) or 1
-            local bgColor = { GetApplicantRowColor(group, isAltColor) }
+            local rowStatus = GetApplicantRowStatus(group)
             local applicantStatusText = GetApplicantStatusText(group)
 
             for i, member in ipairs(group.members) do
@@ -4531,7 +4403,7 @@ function addonTable.UpdateDisplay()
                 row.memberRaidProgress = member.raidProgress
                 row.regionInfo = addonTable.GetRegionInfoFromLeaderName and addonTable.GetRegionInfoFromLeaderName(member.name) or nil
 
-                row.bg:SetColorTexture(unpack(bgColor))
+                PaintRow(row, rowStatus, isAltColor)
                 ConfigureApplicantRowLayout(row)
                 row.dungeonText:Hide()
                 row.roleIcon:Show()
@@ -4611,8 +4483,7 @@ function addonTable.UpdateDisplay()
                         row.statusText:Show()
                     else
                         row.statusText:Hide()
-                        row.inviteBtn:SetNormalTexture("Interface\\RAIDFRAME\\ReadyCheck-Ready")
-                        row.declineBtn:SetNormalTexture("Interface\\RAIDFRAME\\ReadyCheck-NotReady")
+                        SetActionIcon(row.inviteBtn, "yes")
                         row.inviteBtn:Show()
                         row.declineBtn:Show()
                         local inviteTexture = row.inviteBtn:GetNormalTexture()

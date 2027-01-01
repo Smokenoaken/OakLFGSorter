@@ -3173,24 +3173,10 @@ VarEventFrame:SetScript("OnEvent", function(self, event, loadedAddon)
     if event == "ADDON_LOADED" then
         if loadedAddon == addonName then
             SetupApplicantPingMuteHook()
-            if addonTable.LFGToggleBox then
-                if OakLFGSorterDB.autoOpen then
-                    addonTable.LFGToggleBox:SetBackdropColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1) 
-                    addonTable.LFGToggleBox:SetBackdropBorderColor(0, 0, 0, 1)
-                else
-                    addonTable.LFGToggleBox:SetBackdropColor(0.08, 0.08, 0.10, 0.95) 
-                    addonTable.LFGToggleBox:SetBackdropBorderColor(addonTable.ClassColor.r * 0.65, addonTable.ClassColor.g * 0.65, addonTable.ClassColor.b * 0.65, 1)
-                end
-            end
-            
             local savedScale = OakLFGSorterDB.scale or 1.0
             OAK_LFG:SetScale(savedScale)
-            if addonTable.ScaleSlider then
-                addonTable.ScaleSlider:SetValue(savedScale)
-            end
-            if addonTable.ScaleEdit then
-                addonTable.ScaleEdit:SetText(string.format("%.2f", savedScale))
-            end
+            addonTable.ScaleSlider:SetValue(savedScale)
+            addonTable.ScaleEdit:SetText(string.format("%.2f", savedScale))
 
             if OakLFGSorterDB.framePos then 
                 OAK_LFG:ClearAllPoints()
@@ -3205,17 +3191,15 @@ VarEventFrame:SetScript("OnEvent", function(self, event, loadedAddon)
                 OakLFGSorterDB.windowWidth = savedWidth
                 local minWidth = addonTable.GetTargetFrameWidth and addonTable.GetTargetFrameWidth() or 660
                 local w = math.max(minWidth, savedWidth)
-                local h = math.max(444, OakLFGSorterDB.frameSize[2])
+                local h = math.max(addonTable.IsModernTheme() and 480 or 444, OakLFGSorterDB.frameSize[2])
                 OAK_LFG:SetSize(w, h) 
             end
 
             if addonTable.ApplyHideNotesLayout then
                 addonTable.ApplyHideNotesLayout()
             end
-            if addonTable.UpdateDisplay then
-                addonTable.UpdateDisplay()
-            end
-            
+            addonTable.ApplyTheme()
+
             if addonTable.SetupBlizzardLFGHook then
                 addonTable.SetupBlizzardLFGHook()
             end

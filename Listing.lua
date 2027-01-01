@@ -601,7 +601,6 @@ end
 
 local function ApplyTheme()
     addonTable.ApplyPanelChrome(panel, panel.title)
-    panel.title:SetTextColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b)
     addonTable.ApplyEditBoxChrome(panel.nameHost)
     addonTable.ApplyEditBoxChrome(panel.descriptionHost)
     for _, row in pairs(panel.requirements) do
@@ -711,6 +710,7 @@ local function CreatePanel()
     panel.status:SetTextColor(1, 0.45, 0.35)
 
     panel.submit = addonTable.CreateFlatButton(panel, LIST_GROUP, (CONTENT_WIDTH - 6) / 2)
+    addonTable.SetButtonPrimary(panel.submit)
     panel.submit:SetScript("OnClick", Submit)
     panel.cancel = addonTable.CreateFlatButton(panel, CANCEL, (CONTENT_WIDTH - 6) / 2)
     panel.cancel:SetScript("OnClick", function()
