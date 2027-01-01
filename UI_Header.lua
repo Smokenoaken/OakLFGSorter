@@ -102,24 +102,17 @@ function addonTable.ApplyFrameStrata(strata)
         OakLFGSorterDB.frameStrata = resolved
     end
 
-    local frames = {
-        addonTable.OAK_LFG,
-        addonTable.FilterPanel,
-        addonTable.BrowserFilterPanel,
-        addonTable.SupportersPanel,
-        addonTable.OptionsPanel,
-        addonTable.MythicPlusPanel,
-        addonTable.PartyKeysPanel,
-        addonTable.OAK_SEARCH,
-        addonTable.SearchFilterPanel,
-        addonTable.SearchSupportersPanel,
-        addonTable.SearchOptionsPanel,
-    }
-
-    for _, frame in ipairs(frames) do
-        if frame and frame.SetFrameStrata then
+    local function ApplyTo(frame)
+        if frame then
             frame:SetFrameStrata(resolved)
         end
+    end
+
+    ApplyTo(addonTable.OAK_LFG)
+    ApplyTo(addonTable.MythicPlusPanel)
+    ApplyTo(addonTable.PartyKeysPanel)
+    for _, panel in ipairs(addonTable.SidePanels) do
+        ApplyTo(panel)
     end
 end
 
@@ -482,26 +475,16 @@ function addonTable.AutoPosition()
         if #p == 4 then
             addonTable.OAK_LFG:SetPoint(p[1], UIParent, p[2], p[3], p[4])
         end
-        if addonTable.AnchorRIOPanelToOak then
-            addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-        end
         return
     end 
 
     if PVEFrame and PVEFrame:IsShown() then
         addonTable.OAK_LFG:ClearAllPoints()
         addonTable.OAK_LFG:SetPoint("TOPLEFT", PVEFrame, "TOPRIGHT", 2, 0)
-        if addonTable.AnchorRIOPanelToOak then
-            addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-        end
     elseif not addonTable.OAK_LFG:GetPoint() then
         addonTable.OAK_LFG:ClearAllPoints()
         addonTable.OAK_LFG:SetPoint("CENTER")
     end
-end
-
-function addonTable.AnchorRIOPanelToOak(ownerFrame)
-    return
 end
 
 function addonTable.ClampFrameToScreen(frame, dbTable, positionKey)
@@ -549,10 +532,6 @@ function addonTable.ClampFrameToScreen(frame, dbTable, positionKey)
     end
 end
 
-function addonTable.RefreshRIOAnchor()
-    return
-end
-
 function addonTable.TryShowRaiderIOProfileTooltip(tooltip, name, realm)
     if not (tooltip and RaiderIO and RaiderIO.ShowProfile and IsShiftKeyDown and IsShiftKeyDown()) then
         return false
@@ -585,13 +564,6 @@ function addonTable.TryShowRaiderIOProfileTooltip(tooltip, name, realm)
     end
 
     return false
-end
-
-local rioHooked = false
-function addonTable.CheckRIOHook()
-    if not rioHooked then
-        rioHooked = true
-    end
 end
 
 OAK_LFG:HookScript("OnShow", function()

@@ -208,8 +208,6 @@ L["Controls how high Oak sits relative to other UI windows. Lower strata lets ot
 L["Choose which SharedMedia font Oak uses for its custom text."] = "Oak이 사용자 지정 텍스트에 사용할 SharedMedia 글꼴을 선택하세요."
 L["Automatically open Oak when Blizzard's applicant viewer opens."] = "블리자드 신청자 목록이 열리면 Oak를 자동으로 엽니다."
 L["Open shared Oak display options."] = "Oak 디스플레이 옵션을 엽니다."
-L["Open Blizzard Listing Panel"] = " 블리자드의 파티 찾기 창 열기"
-L["Choose a listing category and open Blizzard's native listing flow for that category."] = "카테고리 리스트를 선택하면 해당 카테고리에 대한 블리자드의 파티 찾기 창을 여세요."
 L["Open Blizzard PVP Panel"] = "블리자드 PVP 패널 열기"
 L["Open Blizzard's native Player vs. Player panel."] = "블리자드의 기본 PVP 패널을 엽니다."
 L["Open your condensed Mythic+ score, dungeon, affix, and vault panel."] = "간략화된 신화 던전 점수, 던전, 어픽스 및 금고 패널을 엽니다."

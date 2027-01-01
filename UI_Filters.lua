@@ -1801,9 +1801,7 @@ function addonTable.UpdateTopBarActions()
 
         editListingBtn:SetLabel(L["Edit"])
         editListingBtn:SetScript("OnClick", function()
-            if addonTable.OpenCurrentListingForEdit then
-                addonTable.OpenCurrentListingForEdit()
-            end
+            addonTable.EditCurrentListing()
         end)
 
         delistBtn:SetLabel(L["Delist"])
@@ -1908,6 +1906,7 @@ end
 
 local filterPanel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
 addonTable.FilterPanel = filterPanel
+addonTable.RegisterSidePanel(filterPanel)
 filterPanel:SetSize(210, 560)
 filterPanel:SetPoint("TOPLEFT", OAK_LFG, "TOPRIGHT", -8, 0)
 filterPanel:Hide()
@@ -1926,18 +1925,6 @@ filterPanel:HookScript("OnShow", function()
     end
     if SyncApplicantFilterPanelControls then
         SyncApplicantFilterPanelControls()
-    end
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end)
-filterPanel:HookScript("OnHide", function()
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
     end
 end)
 
@@ -2245,6 +2232,7 @@ end)
 
 local browserFilterPanel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
 addonTable.BrowserFilterPanel = browserFilterPanel
+addonTable.RegisterSidePanel(browserFilterPanel)
 browserFilterPanel:SetSize(210, 520)
 browserFilterPanel:SetPoint("TOPLEFT", OAK_LFG, "TOPRIGHT", -8, 0)
 browserFilterPanel:Hide()
@@ -2266,18 +2254,6 @@ browserFilterPanel:HookScript("OnShow", function()
     -- so the panel is always fully laid out regardless of what triggered the Show.
     if addonTable.UpdateBrowserFilterPanel then
         addonTable.UpdateBrowserFilterPanel()
-    end
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end)
-browserFilterPanel:HookScript("OnHide", function()
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
     end
 end)
 
@@ -4377,6 +4353,7 @@ function addonTable.BuildSidePanels()
 -- Supporters Flyout Panel
 local supportersPanel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
 addonTable.SupportersPanel = supportersPanel
+addonTable.RegisterSidePanel(supportersPanel)
 supportersPanel:SetSize(360, 390) 
 supportersPanel:SetPoint("TOPLEFT", OAK_LFG, "TOPRIGHT", -8, 0)
 supportersPanel:Hide()
@@ -4393,22 +4370,11 @@ supportersPanel:HookScript("OnShow", function()
     if addonTable.UpdateAuxPanelAnchors then
         addonTable.UpdateAuxPanelAnchors()
     end
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end)
-supportersPanel:HookScript("OnHide", function()
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
 end)
 
 local optionsPanel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
 addonTable.OptionsPanel = optionsPanel
+addonTable.RegisterSidePanel(optionsPanel)
 optionsPanel:SetSize(205, 640)
 optionsPanel:SetPoint("TOPLEFT", OAK_LFG, "TOPRIGHT", -8, 0)
 optionsPanel:Hide()
@@ -4424,18 +4390,6 @@ optionsPanel:SetBackdropBorderColor(1, 1, 1, 1)
 optionsPanel:HookScript("OnShow", function()
     if addonTable.UpdateAuxPanelAnchors then
         addonTable.UpdateAuxPanelAnchors()
-    end
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end)
-optionsPanel:HookScript("OnHide", function()
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
     end
 end)
 
@@ -5450,15 +5404,10 @@ function addonTable.ToggleOptionsPanel()
     if optionsPanel:IsShown() then
         optionsPanel:Hide()
     else
-        if addonTable.FilterPanel then addonTable.FilterPanel:Hide() end
-        if addonTable.BrowserFilterPanel then addonTable.BrowserFilterPanel:Hide() end
-        if addonTable.SupportersPanel then addonTable.SupportersPanel:Hide() end
+        addonTable.HideSidePanels()
         HideAllBrowserDropdowns()
         RefreshOptionsPanel()
         optionsPanel:Show()
-    end
-    if addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
     end
 end
 
@@ -5707,13 +5656,8 @@ toggleFiltersBtn:SetScript("OnClick", function()
         if addonTable.UpdateFilterPaneMode then
             addonTable.UpdateFilterPaneMode()
         end
-        if addonTable.SupportersPanel then addonTable.SupportersPanel:Hide() end
-        if addonTable.OptionsPanel then addonTable.OptionsPanel:Hide() end
-        inactivePanel:Hide()
+        addonTable.HideSidePanels()
         activePanel:Show()
-    end
-    if addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
     end
 end)
 

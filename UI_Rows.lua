@@ -562,13 +562,8 @@ suppBtn:SetScript("OnClick", function()
     if addonTable.SupportersPanel:IsShown() then
         addonTable.SupportersPanel:Hide()
     else
-        if addonTable.FilterPanel then addonTable.FilterPanel:Hide() end
-        if addonTable.BrowserFilterPanel then addonTable.BrowserFilterPanel:Hide() end
-        if addonTable.OptionsPanel then addonTable.OptionsPanel:Hide() end
+        addonTable.HideSidePanels()
         addonTable.SupportersPanel:Show()
-    end
-    if addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
     end
 end)
 
@@ -598,8 +593,8 @@ listBtn:SetPoint("LEFT", optionsBtn, "RIGHT", 3, 0)
 listBtn:SetScript("OnEnter", function(self)
     self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Open Blizzard Listing Panel"], 1, 1, 1)
-    GameTooltip:AddLine(L["Choose a listing category and open Blizzard's native listing flow for that category."], 1, 1, 1, true)
+    GameTooltip:SetText(START_A_GROUP, 1, 1, 1)
+    GameTooltip:AddLine(L["List your group in any category without leaving Oak."], 1, 1, 1, true)
     GameTooltip:Show()
 end)
 listBtn:SetScript("OnLeave", function(self)
@@ -628,100 +623,8 @@ pvpBtn:SetScript("OnLeave", function(self)
     GameTooltip:Hide()
 end)
 
-local listDropdown = CreateFrame("Frame", nil, footer, "BackdropTemplate")
-listDropdown:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 12,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 },
-})
-listDropdown:SetBackdropColor(1, 1, 1, 1)
-listDropdown:SetBackdropBorderColor(1, 1, 1, 1)
-listDropdown:SetFrameStrata("FULLSCREEN_DIALOG")
-listDropdown:SetClampedToScreen(true)
-listDropdown:Hide()
-
-local listDropdownButtons = {}
-local listDropdownOrder = {
-    "DUNGEONS",
-    "RAIDS_MIDNIGHT",
-    "RAIDS_LEGACY",
-    "DELVES",
-    "QUESTING",
-    "CUSTOM",
-}
-
-local function GetListingDropdownOptions()
-    local options = {}
-    for _, id in ipairs(listDropdownOrder) do
-        local config = addonTable.GetBrowserCategoryConfig and addonTable.GetBrowserCategoryConfig(id)
-        if config and not config.separator then
-            table.insert(options, config)
-        end
-    end
-    return options
-end
-
-local function RefreshListingDropdown()
-    local options = GetListingDropdownOptions()
-    local width = 150
-    local rowHeight = 22
-    listDropdown:SetSize(width + 2, (#options * rowHeight) + 2)
-
-    for _, button in ipairs(listDropdownButtons) do
-        button:Hide()
-    end
-
-    for index, option in ipairs(options) do
-        local button = listDropdownButtons[index]
-        if not button then
-            button = CreateFrame("Button", nil, listDropdown)
-            button.bg = button:CreateTexture(nil, "BACKGROUND")
-            button.bg:SetAllPoints()
-            button.bg:SetTexture("Interface\\Buttons\\WHITE8X8")
-            button.bg:SetVertexColor(0.10, 0.10, 0.10, 0.98)
-            button.text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            button.text:SetPoint("LEFT", button, "LEFT", 8, 0)
-            button.text:SetPoint("RIGHT", button, "RIGHT", -8, 0)
-            button.text:SetJustifyH("LEFT")
-            button.highlight = button:CreateTexture(nil, "HIGHLIGHT")
-            button.highlight:SetAllPoints()
-            button.highlight:SetColorTexture(1, 1, 1, 0.06)
-            listDropdownButtons[index] = button
-        end
-
-        button.optionID = option.id
-        button:SetPoint("TOPLEFT", listDropdown, "TOPLEFT", 1, -1 - ((index - 1) * rowHeight))
-        button:SetSize(width, rowHeight)
-        button.bg:SetVertexColor(0.10, 0.10, 0.10, 0.98)
-        button.text:SetText(option.label)
-        button.text:SetTextColor(1, 0.82, 0, 1)
-        button:SetScript("OnClick", function(self)
-            listDropdown:Hide()
-            if addonTable.OpenBlizzardListingPanel then
-                addonTable.OpenBlizzardListingPanel(self.optionID)
-            end
-        end)
-        button:Show()
-    end
-end
-
-listBtn:SetScript("OnClick", function(self)
-    RefreshListingDropdown()
-    if listDropdown:IsShown() then
-        listDropdown:Hide()
-        return
-    end
-
-    listDropdown:ClearAllPoints()
-    listDropdown:SetPoint("BOTTOMLEFT", self, "TOPLEFT", 0, 2)
-    listDropdown:Show()
-end)
-
-addonTable.RegisterThemeRefresh("listing_dropdown_theme", function()
-    if listDropdown:IsShown() then
-        RefreshListingDropdown()
-    end
+listBtn:SetScript("OnClick", function()
+    addonTable.ToggleListingPanel()
 end)
 
 local footerVersionText = footer:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
@@ -789,9 +692,6 @@ local function UpdateFooterActionVisibility()
         mythicPanelBtn:Show()
         listBtn:Hide()
         pvpBtn:Hide()
-        if listDropdown then
-            listDropdown:Hide()
-        end
     end
 end
 addonTable.UpdateFooterActionVisibility = UpdateFooterActionVisibility

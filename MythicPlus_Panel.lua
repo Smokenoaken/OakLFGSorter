@@ -783,9 +783,6 @@ function addonTable.ToggleMythicPlusPanel()
     if addonTable.UpdatePartyKeysPanel then
         addonTable.UpdatePartyKeysPanel()
     end
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    end
 end
 
 addonTable.RegisterThemeRefresh("mythic_plus_panel_theme", function()

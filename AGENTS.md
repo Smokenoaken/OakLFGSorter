@@ -40,9 +40,10 @@ Browser layouts: default (dungeon, delve, questing), custom, raid, arena, RBG.
 | `UI_Header.lua` | Main frame `OAK_LFG`, title bar, scale, strata, resize, position, close handling, version text |
 | `UI_Filters.lua` | Applicant and browser filter panels, all filter predicates, sync to Blizzard's advanced filter, options and supporters panels, applicant viewer hooks |
 | `UI_SidePanels.lua` | Only calls `BuildSidePanels()`, which is defined in `UI_Filters.lua` |
-| `UI_Rows.lua` | Columns, headers, rows, comp slots, tooltips, sorting, footer buttons, List menu, `UpdateDisplay` |
+| `UI_Rows.lua` | Columns, headers, rows, comp slots, tooltips, sorting, footer buttons, `UpdateDisplay` |
 | `Core.lua` | Events, search and applicant data, category config, search execution, opening Blizzard panels, slash commands |
 | `Party_Keys.lua` | Party keystone panel under the main window |
+| `Listing.lua` | Oak's own form for creating and editing a listing, opened by the footer List button and the top bar Edit button |
 | `MythicPlus_Panel.lua` | Mythic+ overview panel: score, dungeons, affixes, vault |
 | `MinimapButton.lua` | Minimap button, open and toggle functions, open-after-combat queue |
 | `DataBroker.lua` | LibDataBroker launcher. Does nothing unless another addon supplies the library |
@@ -154,7 +155,6 @@ Some lists come from the game; these are typed in by hand:
 | Teleport spell IDs, by instance map ID | `DUNGEON_TELEPORT_FALLBACKS` in `Init.lua` |
 | Dungeon abbreviations (English names only) | `Party_Keys.lua` |
 | Spec IDs | `KNOWN_SPEC_IDS` in `UI_Rows.lua` |
-| The "Raids - Midnight" button label used for clicks | `TryOpenPremadeGroupListingCategory` in `Core.lua` |
 
 The dungeon filter list itself comes from `C_ChallengeMode.GetMapTable()`, so it follows the season on its own.
 
@@ -162,28 +162,19 @@ Teleport lookup takes an instance map ID or a challenge map ID. Always go throug
 
 ---
 
-## Footer buttons and the List menu
+## Listing a group
 
-`LFG`, `LFR` and `PvP` open Blizzard's own panels through `OpenBlizzardFinderPanel`. `List` opens Blizzard's group creation for a category through `TryOpenPremadeGroupListingCategory`.
+`Listing.lua` is Oak's own form. It replaced code that steered Blizzard's listing window with blind clicks, which is why Raids - Legacy, RBG and Arena used to fail: addon code selecting an activity there ends in a blocked protected call, and RBG and Arena reached an assertion with no activity selected. Do not go back to driving Blizzard's window.
 
-Checked: the List menu offers Dungeons, Raids - Current, Raids - Legacy, Delves, Questing and Custom. **RBG and Arena are not in the menu**, although `Core.lua` still contains code for them, and `OpenCurrentListingForEdit` can still reach it.
+- `C_LFGList.CreateListing`, `UpdateListing` and `RemoveListing` are called straight from the click. They are blocked from timers and events.
+- The group name and details can only be typed by the player, so Blizzard's two text boxes are moved into the form while it is open and returned when it closes. Never call `SetText` on them.
+- `generalPlaystyle` is required. A listing that only sets the old `playstyle` is refused.
+- Changing the cross-faction setting means removing and creating the listing again, as Blizzard's form does.
+- Categories, groups and difficulties all come from `C_LFGList`, so new ones appear without an update.
 
-History, April 2026:
+**Unknown**: none of this has been recorded as tested in game yet. Test every category, and accounts that may not type a title (no authenticator), before relying on it.
 
-- Dungeons, Delves, Questing, Custom and current raids each worked at some point.
-- Legacy raids failed with `attempt to index local 'categoryInfo' (a nil value)` when given category 114. The config now uses category 3 with `NotRecommended`, but the Start button click is still skipped for legacy raids.
-- RBG and Arena failed an assertion in `LFGListUtil_AugmentWithBest` because no group or activity was set.
-- A safety check that treated an empty `GetAvailableActivities` as unsafe for every category broke the whole menu.
-- Clicking hardcoded Blizzard buttons left Blizzard's panel blank.
-
-**Unknown**: which categories work in v4.0.34. Before changing this code:
-
-1. Reproduce the problem in game and get the exact error.
-2. Compare Blizzard's calls during a successful manual click with Oak's sequence.
-3. Do not add more blind clicks, delayed retries or forced buttons.
-4. Afterwards, test every category, and check that the right category and activity are selected, not just that a panel appeared.
-
-`/oaklistdebug` and `/oakdungdebug` no longer exist.
+The footer's `LFG`, `LFR` and `PvP` buttons open Blizzard's own panels through `OpenBlizzardFinderPanel`.
 
 ---
 
@@ -197,6 +188,7 @@ These come from the author's feedback. Treat them as acceptance criteria.
 - Region badges must survive layout changes.
 - **Themes must look different from each other.** Classic mode uses Blizzard's frame art. Modern mode has the styles Oak, Dark, Amber, Blizzard Brown and Blizzard Gray, plus accent colors. Keep Blizzard-style buttons readable with a contrasting fill; tinted borders were tried and dropped.
 - **Oak's window should close only when the user closes it.** Roster, listing and search changes must not hide it. Exception in the code today: when `autoOpenSearch` is off, opening Blizzard's search panel hides Oak (`Search_Integration.lua`).
+- **Side panels** register through `addonTable.RegisterSidePanel`, which handles anchoring, strata and opacity. Call `HideSidePanels` before showing one.
 - **Never block chat.** Keyboard input passes through except while a key binding is being captured, and is restored afterwards, including when the panel closes.
 - **The Quick Sign Up bar must stay visible in browser mode.** It has disappeared before during footer work. Check it after any footer, sizing or mode change.
 - Headers must line up with their columns. Change only what was asked.
@@ -224,7 +216,7 @@ Column positions are the constants near the top half of `UI_Rows.lua` (`C_*` app
 Raider.IO (scores, raid progress, profiles), LibOpenRaid (party keystones), QUI (`QUI_DungeonData` teleports and short names), LibSharedMedia (fonts), LibDataBroker. Each must stay optional.
 
 ### In-game checks still open
-**Unknown**: there is no record of a full in-game test of v4.0.34. After a change, test what it touches and the features near it. The usual casualties are the Quick Sign Up bar, List menu, chat input, Escape, combat, and column alignment.
+**Unknown**: there is no record of a full in-game test of v4.0.34. After a change, test what it touches and the features near it. The usual casualties are the Quick Sign Up bar, listing form, chat input, Escape, combat, and column alignment.
 
 ---
 

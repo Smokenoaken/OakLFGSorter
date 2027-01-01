@@ -555,23 +555,17 @@ function addonTable.ApplyWindowOpacity()
     local alpha = addonTable.GetWindowOpacity()
     local baseColor = addonTable.OAK_COLOR_BG or {0.205, 0.185, 0.165, 0.98}
     local paneColor = addonTable.OAK_COLOR_PANE or {0.11, 0.16, 0.13, 1.0}
-    local frames = {
-        addonTable.MythicPlusPanel,
-        addonTable.PartyKeysPanel,
-        addonTable.FilterPanel,
-        addonTable.BrowserFilterPanel,
-        addonTable.SupportersPanel,
-        addonTable.OptionsPanel,
-        addonTable.OAK_SEARCH,
-        addonTable.SearchFilterPanel,
-        addonTable.SearchSupportersPanel,
-        addonTable.SearchOptionsPanel,
-    }
 
-    for _, frame in ipairs(frames) do
-        if frame and frame.SetBackdropColor then
+    local function ApplyTo(frame)
+        if frame then
             frame:SetBackdropColor(baseColor[1], baseColor[2], baseColor[3], alpha)
         end
+    end
+
+    ApplyTo(addonTable.MythicPlusPanel)
+    ApplyTo(addonTable.PartyKeysPanel)
+    for _, panel in ipairs(addonTable.SidePanels) do
+        ApplyTo(panel)
     end
 
     if addonTable.OAK_LFG and addonTable.OAK_LFG.Bg then
@@ -608,11 +602,10 @@ function addonTable.SetWindowOpacity(value)
     end
 end
 
-local function AnchorOakSidePanel(panel)
-    if not panel then
-        return
-    end
+-- The panels that open beside the main window, added through RegisterSidePanel.
+addonTable.SidePanels = {}
 
+local function AnchorOakSidePanel(panel)
     local anchorTarget = addonTable.OAK_LFG
     local anchorOffset = -2
     if addonTable.MythicPlusPanel and addonTable.MythicPlusPanel:IsShown()
@@ -626,36 +619,44 @@ local function AnchorOakSidePanel(panel)
 end
 
 function addonTable.UpdateAuxPanelAnchors()
-    AnchorOakSidePanel(addonTable.FilterPanel)
-    AnchorOakSidePanel(addonTable.BrowserFilterPanel)
-    AnchorOakSidePanel(addonTable.SupportersPanel)
-    AnchorOakSidePanel(addonTable.OptionsPanel)
+    for _, panel in ipairs(addonTable.SidePanels) do
+        AnchorOakSidePanel(panel)
+    end
+end
+
+-- Only one side panel shows at a time.
+function addonTable.HideSidePanels()
+    for _, panel in ipairs(addonTable.SidePanels) do
+        panel:Hide()
+    end
+end
+
+function addonTable.RegisterSidePanel(panel)
+    table.insert(addonTable.SidePanels, panel)
+    if addonTable.ApplyFrameStrata then
+        addonTable.ApplyFrameStrata()
+    end
+    addonTable.ApplyWindowOpacity()
 end
 
 function addonTable.GetRightmostOakPanel()
-    local candidates = {
-        addonTable.OAK_LFG,
-        addonTable.MythicPlusPanel,
-        addonTable.FilterPanel,
-        addonTable.BrowserFilterPanel,
-        addonTable.SupportersPanel,
-        addonTable.OptionsPanel,
-        addonTable.SearchFilterPanel,
-    }
-
     local bestFrame = addonTable.OAK_LFG
-    local bestRight = nil
-    for _, frame in ipairs(candidates) do
-        if frame and frame.IsShown and frame:IsShown() and frame.GetRight then
-            local right = frame:GetRight()
-            if right and (not bestRight or right > bestRight) then
-                bestRight = right
-                bestFrame = frame
-            end
+    local bestRight = bestFrame and bestFrame:GetRight()
+
+    local function Consider(frame)
+        local right = frame and frame:IsShown() and frame:GetRight()
+        if right and (not bestRight or right > bestRight) then
+            bestRight = right
+            bestFrame = frame
         end
     end
 
-    return bestFrame or addonTable.OAK_LFG
+    Consider(addonTable.MythicPlusPanel)
+    for _, panel in ipairs(addonTable.SidePanels) do
+        Consider(panel)
+    end
+
+    return bestFrame
 end
 
 function addonTable.AnchorBrowserTooltip(tooltip, owner)
