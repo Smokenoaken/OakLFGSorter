@@ -1,4 +1,4 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
 
 local minimapButton
 local combatQueueFrame
@@ -111,16 +111,9 @@ addonTable.OpenOakBrowser = OpenOakBrowser
 
 local function ToggleOakBrowser()
     local oakFrame = addonTable.OAK_LFG
-    local searchFrame = addonTable.OAK_SEARCH
-
-    if (oakFrame and oakFrame:IsShown()) or (searchFrame and searchFrame:IsShown()) then
+    if oakFrame and oakFrame:IsShown() then
         addonTable.userExplicitlyClosed = true
-        if searchFrame and searchFrame:IsShown() then
-            searchFrame:Hide()
-        end
-        if oakFrame and oakFrame:IsShown() then
-            oakFrame:Hide()
-        end
+        oakFrame:Hide()
         return
     end
 
@@ -144,29 +137,16 @@ local function OpenOakOptions()
         OpenOakBrowser()
     end
 
-    if addonTable.ToggleOptionsPanel then
-        if not (addonTable.OptionsPanel and addonTable.OptionsPanel:IsShown()) then
-            addonTable.ToggleOptionsPanel()
-        elseif addonTable.RefreshOptionsPanel then
-            addonTable.RefreshOptionsPanel()
-        end
+    if not addonTable.OptionsPanel:IsShown() then
+        addonTable.ToggleOptionsPanel()
     end
 end
-addonTable.OpenOakOptions = OpenOakOptions
 
 addonTable.ClickMinimapButton = function(_, mouseButton)
     if mouseButton == "RightButton" then
         OpenOakOptions()
     else
-        if addonTable.OAK_LFG and addonTable.OAK_LFG:IsShown() then
-            addonTable.userExplicitlyClosed = true
-            if addonTable.OAK_SEARCH and addonTable.OAK_SEARCH:IsShown() then
-                addonTable.OAK_SEARCH:Hide()
-            end
-            addonTable.OAK_LFG:Hide()
-        else
-            OpenOakBrowser()
-        end
+        ToggleOakBrowser()
     end
 end
 

@@ -122,7 +122,11 @@ end
 
 local partyKeysPanel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
 partyKeysPanel:SetSize(PANEL_WIDTH, TITLE_HEIGHT + PANEL_PADDING * 2)
-partyKeysPanel:SetPoint("TOPLEFT", OAK_LFG, "BOTTOMLEFT", 10, -2)
+if addonTable.IsModernTheme() then
+    partyKeysPanel:SetPoint("TOPLEFT", OAK_LFG, "BOTTOMLEFT", -addonTable.LeftInset, -6)
+else
+    partyKeysPanel:SetPoint("TOPLEFT", OAK_LFG, "BOTTOMLEFT", 10, -2)
+end
 partyKeysPanel:SetFrameStrata("DIALOG")
 partyKeysPanel:SetFrameLevel((OAK_LFG:GetFrameLevel() or 0) + 5)
 partyKeysPanel:SetBackdrop({
@@ -393,7 +397,12 @@ addonTable.RegisterThemeRefresh("party_keys_theme", function()
     titleBg:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_TITLE_BG or {0.18, 0.18, 0.18, 0.96}))
     titleTrim:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_TRIM or {0.52, 0.44, 0.22, 0.45}))
     innerShade:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_INNER or {0.11, 0.10, 0.09, 0.82}))
-    title:SetTextColor(unpack(addonTable.OAK_COLOR_TITLE_TINT or { 1, 1, 1, 1 }))
+    if addonTable.IsModernTheme() then
+        title:SetTextColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b)
+        for index, row in ipairs(rows) do
+            row.bg:SetVertexColor(unpack(index % 2 == 0 and addonTable.ROW_COLOR_B or addonTable.ROW_COLOR_A))
+        end
+    end
     UpdatePartyKeysPanel()
 end)
 

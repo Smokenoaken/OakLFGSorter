@@ -95,18 +95,10 @@ function addonTable.ApplyFrameStrata(strata)
     end
 end
 
-function addonTable.SetFrameStrataPreference(strata)
-    addonTable.ApplyFrameStrata(strata)
-    if addonTable.RefreshOptionsPanel then
-        addonTable.RefreshOptionsPanel()
-    end
-end
-
 _G["SorterClassicFrame"] = OAK_LFG
 tinsert(UISpecialFrames, "SorterClassicFrame")
 
 local titleHeader = CreateFrame("Frame", nil, OAK_LFG)
-addonTable.TitleHeader = titleHeader
 local modernShell = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
 modernShell:SetFrameLevel(math.max(1, OAK_LFG:GetFrameLevel() - 1))
 modernShell:Hide()
@@ -157,52 +149,6 @@ titleBar:SetScript("OnDragStop", function()
         OAK_LFG.isOakDragging = false
     end
 end)
-addonTable.TitleBar = titleBar
-
--- Scale UI Elements
-local scaleSlider = CreateFrame("Slider", "SorterClassicScaleSlider", controlsRow, "OptionsSliderTemplate")
-scaleSlider:SetSize(80, 10)
-scaleSlider:SetPoint("LEFT", controlsRow, "LEFT", 128, 0)
-scaleSlider:SetMinMaxValues(0.5, 1.5)
-scaleSlider:SetValueStep(0.05)
-scaleSlider:SetObeyStepOnDrag(true)
-scaleSlider:SetOrientation("HORIZONTAL")
-if _G[scaleSlider:GetName() .. "Low"] then _G[scaleSlider:GetName() .. "Low"]:Hide() end
-if _G[scaleSlider:GetName() .. "High"] then _G[scaleSlider:GetName() .. "High"]:Hide() end
-if _G[scaleSlider:GetName() .. "Text"] then _G[scaleSlider:GetName() .. "Text"]:Hide() end
-
-local scaleLabel = scaleSlider:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-scaleLabel:SetPoint("RIGHT", scaleSlider, "LEFT", -8, 0)
-scaleLabel:SetText(L["Scale"])
-
-local scaleEdit = CreateFrame("EditBox", nil, controlsRow, "InputBoxTemplate")
-scaleEdit:SetSize(35, 18)
-scaleEdit:SetPoint("LEFT", scaleSlider, "RIGHT", 10, 0)
-scaleEdit:SetAutoFocus(false)
-scaleEdit:SetFontObject("SorterClassic_FontRegular")
-scaleEdit:SetJustifyH("CENTER")
-
-local scaleReset = addonTable.CreateFlatButton(controlsRow, L["Reset"], 45)
-scaleReset:SetPoint("LEFT", scaleEdit, "RIGHT", 5, 0)
-scaleReset:SetAutoWidth(45, 120, 20)
-scaleReset:SetScript("OnEnter", function(self) 
-    self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Reset Position & Scale"], 1, 1, 1)
-    GameTooltip:Show()
-end)
-scaleReset:SetScript("OnLeave", function(self) 
-    self:SetBackdropBorderColor(0, 0, 0, 1)
-    GameTooltip:Hide()
-end)
-
-local function CaptureFrameAnchor()
-    local point, relativeTo, relativePoint, xOfs, yOfs = OAK_LFG:GetPoint(1)
-    if not point then
-        return "CENTER", UIParent, "CENTER", 0, 0
-    end
-    return point, relativeTo or UIParent, relativePoint or point, xOfs or 0, yOfs or 0
-end
 
 local function GetFrameRectInParent(frame)
     if not (frame and UIParent and frame.GetLeft and frame.GetRight and frame.GetTop and frame.GetBottom) then
@@ -225,14 +171,6 @@ local function GetFrameRectInParent(frame)
     }
 end
 
-local function GetFrameCenterInParent(frame)
-    local rect = GetFrameRectInParent(frame)
-    if not rect then
-        return nil, nil
-    end
-    return (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2
-end
-
 local function SaveFrameBottomLeftPosition()
     local rect = GetFrameRectInParent(OAK_LFG)
     if not (OakLFGSorterDB and rect) then
@@ -240,16 +178,6 @@ local function SaveFrameBottomLeftPosition()
     end
 
     OakLFGSorterDB.framePos = { "BOTTOMLEFT", "BOTTOMLEFT", rect.left, rect.bottom }
-end
-
-local function RepositionFrameRect(rect)
-    if not rect then
-        return
-    end
-
-    OAK_LFG:ClearAllPoints()
-    OAK_LFG:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", rect.left, rect.bottom)
-    SaveFrameBottomLeftPosition()
 end
 
 NormalizeFrameAnchorForMovement = function(frame)
@@ -267,130 +195,31 @@ local function GetMinLeft(frame)
     return frame == OAK_LFG and addonTable.LeftInset or 0
 end
 
-local function ClampRectToScreen(rect)
-    if not (rect and UIParent) then
-        return rect
-    end
-
-    local parentWidth = UIParent:GetWidth() or 0
-    local parentHeight = UIParent:GetHeight() or 0
-    local width = (rect.right or 0) - (rect.left or 0)
-    local height = (rect.top or 0) - (rect.bottom or 0)
-    if parentWidth <= 0 or parentHeight <= 0 or width <= 0 or height <= 0 then
-        return rect
-    end
-
-    local clamped = {
-        left = rect.left,
-        right = rect.right,
-        top = rect.top,
-        bottom = rect.bottom,
-    }
-
-    local minLeft = GetMinLeft(OAK_LFG)
-    if clamped.left < minLeft then
-        local offset = minLeft - clamped.left
-        clamped.left = clamped.left + offset
-        clamped.right = clamped.right + offset
-    elseif clamped.right > parentWidth then
-        local offset = parentWidth - clamped.right
-        clamped.left = clamped.left + offset
-        clamped.right = clamped.right + offset
-    end
-
-    if clamped.bottom < 0 then
-        local offset = -clamped.bottom
-        clamped.bottom = clamped.bottom + offset
-        clamped.top = clamped.top + offset
-    elseif clamped.top > parentHeight then
-        local offset = parentHeight - clamped.top
-        clamped.bottom = clamped.bottom + offset
-        clamped.top = clamped.top + offset
-    end
-
-    return clamped
-end
-
-local function ApplyScalePreservingTopLeft(scale, fixedPoint, fixedRelativeTo, fixedRelativePoint, fixedX, fixedY)
-    scale = tonumber(scale) or 1
-    local oldCenterX, oldCenterY = GetFrameCenterInParent(OAK_LFG)
-    local point, relativeTo, relativePoint, xOfs, yOfs = fixedPoint, fixedRelativeTo, fixedRelativePoint, fixedX, fixedY
-    if (not oldCenterX or not oldCenterY) and not point then
-        point, relativeTo, relativePoint, xOfs, yOfs = CaptureFrameAnchor()
-    end
-
-    OAK_LFG:SetScale(scale)
-
-    if oldCenterX and oldCenterY then
-        local newRect = GetFrameRectInParent(OAK_LFG)
-        if newRect then
-            local width = newRect.right - newRect.left
-            local height = newRect.top - newRect.bottom
-            newRect.left = oldCenterX - (width / 2)
-            newRect.bottom = oldCenterY - (height / 2)
-            newRect.right = newRect.left + width
-            newRect.top = newRect.bottom + height
-            RepositionFrameRect(ClampRectToScreen(newRect))
-        end
-    elseif point then
-        OAK_LFG:ClearAllPoints()
-        OAK_LFG:SetPoint(point, relativeTo or UIParent, relativePoint or point, xOfs or 0, yOfs or 0)
-        if addonTable.ClampFrameToScreen then
-            addonTable.ClampFrameToScreen(OAK_LFG, OakLFGSorterDB, "framePos")
-        elseif OakLFGSorterDB then
-            OakLFGSorterDB.framePos = { point, relativePoint or point, xOfs or 0, yOfs or 0 }
-        end
-    end
-end
-addonTable.ApplyScalePreservingTopLeft = ApplyScalePreservingTopLeft
-
+-- Keeps the window centered where it is, so it grows in place.
 function addonTable.SetScalePreference(value)
-    local scale = math.max(0.5, math.min(1.5, tonumber(value) or 1.0))
-    scale = math.floor(scale * 100 + 0.5) / 100
-    ApplyScalePreservingTopLeft(scale)
-    if OakLFGSorterDB then
-        OakLFGSorterDB.scale = scale
+    local scale = math.floor(math.max(0.5, math.min(1.5, value)) * 100 + 0.5) / 100
+    -- A frame's position is measured in its own scale.
+    local ratio = OAK_LFG:GetScale() / scale
+    local centerX, centerY = OAK_LFG:GetCenter()
+    OakLFGSorterDB.scale = scale
+    OAK_LFG:SetScale(scale)
+    if centerX then
+        OAK_LFG:ClearAllPoints()
+        OAK_LFG:SetPoint("CENTER", UIParent, "BOTTOMLEFT", centerX * ratio, centerY * ratio)
+        SaveFrameBottomLeftPosition()
+        addonTable.ClampFrameToScreen(OAK_LFG, OakLFGSorterDB, "framePos")
     end
-    scaleSlider:SetValue(scale)
-    scaleEdit:SetText(string.format("%.2f", scale))
-    if addonTable.RefreshOptionsPanel then
-        addonTable.RefreshOptionsPanel()
-    end
-    return scale
 end
 
-scaleSlider:SetScript("OnMouseDown", function(self)
-    self.isDragging = true
-    self.anchorPoint, self.anchorRelativeTo, self.anchorRelativePoint, self.anchorX, self.anchorY = CaptureFrameAnchor()
-end)
-
-scaleSlider:SetScript("OnMouseUp", function(self) 
-    self.isDragging = false
-    local rounded = math.floor(self:GetValue() * 100 + 0.5) / 100
-    ApplyScalePreservingTopLeft(rounded, self.anchorPoint, self.anchorRelativeTo, self.anchorRelativePoint, self.anchorX, self.anchorY)
-    if OakLFGSorterDB then OakLFGSorterDB.scale = rounded end
-    self.anchorPoint = nil
-    self.anchorRelativeTo = nil
-    self.anchorRelativePoint = nil
-    self.anchorX = nil
-    self.anchorY = nil
-end)
-
-scaleSlider:SetScript("OnValueChanged", function(self, value)
-    local rounded = math.floor(value * 100 + 0.5) / 100
-    scaleEdit:SetText(string.format("%.2f", rounded))
-end)
-
-scaleEdit:SetScript("OnEnterPressed", function(self)
-    local val = tonumber(self:GetText())
-    if val then
-        val = math.max(0.5, math.min(1.5, val))
-        scaleSlider:SetValue(val)
-        ApplyScalePreservingTopLeft(val)
-        if OakLFGSorterDB then OakLFGSorterDB.scale = val end
-    end
-    self:ClearFocus()
-end)
+function addonTable.ResetWindowPosition()
+    OAK_LFG:SetScale(1)
+    OAK_LFG:ClearAllPoints()
+    OakLFGSorterDB.scale = 1
+    OakLFGSorterDB.framePos = nil
+    OakLFGSorterDB.frameUserPlaced = false
+    addonTable.AutoPosition()
+    addonTable.RefreshOptionsPanel()
+end
 
 function addonTable.AutoPosition()
     if not addonTable.OAK_LFG then return end
@@ -421,8 +250,8 @@ function addonTable.ClampFrameToScreen(frame, dbTable, positionKey)
     local right = frame:GetRight()
     local bottom = frame:GetBottom()
     local top = frame:GetTop()
-    local parentWidth = UIParent:GetWidth() or 0
-    local parentHeight = UIParent:GetHeight() or 0
+    local parentWidth = (UIParent:GetWidth() or 0) / frame:GetScale()
+    local parentHeight = (UIParent:GetHeight() or 0) / frame:GetScale()
 
     if not (left and right and bottom and top and parentWidth > 0 and parentHeight > 0) then
         return
@@ -526,23 +355,6 @@ OAK_LFG:HookScript("OnSizeChanged", function(self)
     end
 end)
 
-scaleReset:SetScript("OnClick", function()
-    ApplyScalePreservingTopLeft(1.0)
-    scaleSlider:SetValue(1.0)
-    scaleEdit:SetText(string.format("%.2f", 1.0))
-    if OakLFGSorterDB then
-        OakLFGSorterDB.scale = 1.0
-        OakLFGSorterDB.framePos = nil
-        OakLFGSorterDB.frameUserPlaced = false
-    end
-    addonTable.AutoPosition() 
-end)
-
-addonTable.ScaleSlider = scaleSlider
-addonTable.ScaleEdit = scaleEdit
-addonTable.ScaleLabel = scaleLabel
-addonTable.ScaleReset = scaleReset
-
 local VersionText = titleHeader:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 addonTable.VersionText = VersionText
 VersionText:SetPoint("RIGHT", titleHeader, "RIGHT", -8, 0)
@@ -550,8 +362,6 @@ VersionText:SetText("|cff888888v4.0.34|r")
 
 addonTable.RegisterThemeRefresh("ui_header_theme", function()
     local isModern = addonTable.IsModernTheme()
-    addonTable.ApplySliderChrome(scaleSlider, 80, 10, 14)
-    addonTable.ApplyEditBoxChrome(scaleEdit)
     modernShell:SetShown(isModern)
     titleHeader:SetShown(not isModern)
     titleBar:SetShown(not isModern)

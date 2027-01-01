@@ -10,52 +10,10 @@ function addonTable.GetPendingNativeActivityKey(label)
     return text
 end
 
-function addonTable.SearchModeUsesDifficulty(mode)
-    return mode == "mythic_plus" or mode == "dungeon" or mode == "raid" or mode == "legacy_raid"
-end
-
-function addonTable.SearchModeUsesActivityFilters(mode)
-    return mode == "mythic_plus" or mode == "dungeon" or mode == "raid" or mode == "legacy_raid" or mode == "delve"
-end
-
-function addonTable.SearchModeUsesHostedSearch(mode)
-    return mode == "mythic_plus" or mode == "dungeon" or mode == "generic" or mode == "delve"
-end
-
-function addonTable.SearchModeUsesNativeDungeonFilters(mode)
-    return mode == "mythic_plus" or mode == "dungeon"
-end
-
 function addonTable.GetSearchDifficultyOptions(mode)
     local config = addonTable.SearchConfig or {}
     local optionsByMode = config.DifficultyOptionsByMode or {}
     return optionsByMode[mode] or {}
-end
-
-function addonTable.SearchDifficultyIsValidForMode(mode, difficultyValue)
-    if difficultyValue == "ANY" then
-        return true
-    end
-
-    for _, option in ipairs(addonTable.GetSearchDifficultyOptions(mode)) do
-        if option.value == difficultyValue then
-            return true
-        end
-    end
-
-    return false
-end
-
-function addonTable.GetSearchActivitySectionTitle(mode)
-    if mode == "raid" or mode == "legacy_raid" then
-        return L["Filter Raids"]
-    elseif mode == "delve" then
-        return L["Filter Delves"]
-    elseif mode == "mythic_plus" or mode == "dungeon" then
-        return L["Filter Dungeons"]
-    end
-
-    return nil
 end
 
 function addonTable.GetSearchQueryLabel(mode)

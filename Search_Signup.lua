@@ -1191,9 +1191,7 @@ function addonTable.SetPersistSignupNoteEnabled(enabled)
     SetPersistSignupNoteEnabled(enabled)
     UpdatePersistentNotePatch()
     persistNoteToggleBox:SetState(IsPersistSignupNoteEnabled())
-    if addonTable.RefreshBlizzardSettingsPanel then
-        addonTable.RefreshBlizzardSettingsPanel()
-    end
+    addonTable.RefreshOptionsPanel()
 end
 
 addonTable.UpdateSearchQuickSignupControls()

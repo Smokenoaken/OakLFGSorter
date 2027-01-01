@@ -25,7 +25,8 @@ Search_FilterModes.lua
 UI_Header.lua
 Modern.lua
 UI_Filters.lua
-UI_SidePanels.lua
+UI_Options.lua
+UI_Supporters.lua
 UI_Rows.lua
 Core.lua
 Party_Keys.lua

@@ -1,4 +1,4 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
 
 local REGION_COLORS = {
     OCE = { 0.00, 0.60, 0.00 },
@@ -451,10 +451,6 @@ local function EnsureRegionFilterState()
     OakLFGSorterDB.lowLatencyOnly = nil
 
     return filters
-end
-
-function addonTable.GetRegionFilters()
-    return EnsureRegionFilterState()
 end
 
 function addonTable.IsRegionEnabled(regionCode)

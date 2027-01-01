@@ -1,4 +1,4 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
 local L = addonTable.L
 
 local OAK_LFG = addonTable.OAK_LFG
@@ -570,13 +570,6 @@ local function PositionPanel()
 end
 addonTable.PositionMythicPlusPanel = PositionPanel
 
-function addonTable.HideMythicPlusPanel()
-    panel:Hide()
-    if addonTable.UpdateAuxPanelAnchors then
-        addonTable.UpdateAuxPanelAnchors()
-    end
-end
-
 local function RefreshMythicPlusPanel()
     local score = GetCurrentScore()
     local sr, sg, sb = GetScoreColor(score)
@@ -787,6 +780,7 @@ addonTable.RegisterThemeRefresh("mythic_plus_panel_theme", function()
     addonTable.ApplyBackdropStyle(panel, "panel")
     header:SetShown(not isModern)
     divider:SetShown(not isModern)
+    subtitle:SetShown(not isModern)
     innerShade:SetShown(not isModern)
     if isModern then
         addonTable.ApplyModernPanel(panel, title, true)

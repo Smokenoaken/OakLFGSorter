@@ -41,6 +41,8 @@ function addonTable.GetOakLogo()
     return GetOakArt("Logo.tga", "Logo256.tga")
 end
 
+addonTable.FLAT_TEX = "Interface\\Buttons\\WHITE8X8"
+
 addonTable.L = setmetatable({}, {
     __index = function(_, key)
         local active = addonTable.Locales[currentLocale]
@@ -452,7 +454,6 @@ function addonTable.SetActiveFont(fontName)
     addonTable.ActiveFontPath = fontPath
     ApplyOakFont(fontPath)
     if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
-    if addonTable.RefreshSearchOptionsPanel then addonTable.RefreshSearchOptionsPanel() end
     if addonTable.UpdateTopBarLayout then addonTable.UpdateTopBarLayout() end
     if addonTable.RefreshFooterButtonWidths then addonTable.RefreshFooterButtonWidths() end
     if addonTable.UpdateBrowserFilterPanel then addonTable.UpdateBrowserFilterPanel() end
@@ -637,6 +638,32 @@ function addonTable.RegisterSidePanel(panel)
         addonTable.ApplyFrameStrata()
     end
     addonTable.ApplyWindowOpacity()
+end
+
+-- A hidden panel beside the main window, with its title and the theme's chrome.
+function addonTable.CreateSidePanel(titleText)
+    local oakFrame = addonTable.OAK_LFG
+    local panel = CreateFrame("Frame", nil, oakFrame, "BackdropTemplate")
+    panel:Hide()
+    panel:EnableMouse(true)
+    panel:SetFrameLevel(math.max(oakFrame:GetFrameLevel() - 1, 0))
+    panel:SetScript("OnShow", addonTable.UpdateAuxPanelAnchors)
+    panel.title = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontLarge")
+    panel.title:SetText(titleText)
+
+    local function ApplyChrome()
+        addonTable.ApplyPanelChrome(panel, panel.title)
+    end
+    ApplyChrome()
+    addonTable.RegisterSidePanel(panel)
+    addonTable.RegisterThemeRefresh("side_panel_" .. #addonTable.SidePanels, ApplyChrome)
+    return panel
+end
+
+function addonTable.ToggleSidePanel(panel)
+    local wasShown = panel:IsShown()
+    addonTable.HideSidePanels()
+    panel:SetShown(not wasShown)
 end
 
 function addonTable.GetRightmostOakPanel()
@@ -987,7 +1014,6 @@ local function ApplyModernInteractiveBorder(button, hovered)
     end
 end
 
-addonTable.ApplyModernInteractiveBorder = ApplyModernInteractiveBorder
 
 local function EnsureModernHoverFeedback(button)
     if not button or button.OakModernHoverFeedbackHooked then
@@ -2085,7 +2111,7 @@ function addonTable.CreateFlatButton(parent, label, width)
         end
         textMeasureFrame:SetText(self.text:GetText() or "")
 
-        local targetWidth = math.ceil((textMeasureFrame:GetUnboundedStringWidth() or 0) + (self.autoWidthPadding or 20))
+        local targetWidth = math.ceil((textMeasureFrame:GetUnboundedStringWidth() or 0) + (self.autoWidthPadding or 20) + (self.icon and 18 or 0))
         targetWidth = math.max(self.autoWidthMin or 0, targetWidth)
         if self.autoWidthMax then
             targetWidth = math.min(self.autoWidthMax, targetWidth)
@@ -2322,19 +2348,20 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
         RefreshSelection()
     end
 
-    function dropdownButton:SetAutoWidth(minWidth, maxWidth, padding)
+    function dropdownButton:RefreshAutoWidth()
         if not textMeasureFrame then
             textMeasureFrame = UIParent:CreateFontString(nil, "ARTWORK", "SorterClassic_FontRegular")
             textMeasureFrame:Hide()
         end
         textMeasureFrame:SetFontObject(GameFontNormal)
         textMeasureFrame:SetText(labelProvider() or "")
-        local targetWidth = math.ceil((textMeasureFrame:GetUnboundedStringWidth() or 0) + (tonumber(padding) or 32))
-        targetWidth = math.max(tonumber(minWidth) or width or 0, targetWidth)
-        if maxWidth then
-            targetWidth = math.min(maxWidth, targetWidth)
-        end
-        self:SetWidth(targetWidth)
+        local textWidth = math.ceil(textMeasureFrame:GetUnboundedStringWidth()) + self.autoWidthPadding
+        self:SetWidth(math.min(self.autoWidthMax, math.max(self.autoWidthMin, textWidth)))
+    end
+
+    function dropdownButton:SetAutoWidth(minWidth, maxWidth, padding)
+        self.autoWidthMin, self.autoWidthMax, self.autoWidthPadding = minWidth, maxWidth, padding
+        self:RefreshAutoWidth()
     end
 
     addonTable.RegisterThemeRefresh("simple_dropdown_" .. tostring(dropdownButton), function()
@@ -2364,60 +2391,6 @@ function addonTable.CreateFontDropdown(parent, width)
     )
     addonTable.RegisterFontDropdown(dropdownButton)
     return dropdownButton, listFrame
-end
-
-function addonTable.CreateThemeModeDropdown(parent, width)
-    return addonTable.CreateSimpleDropdown(
-        parent,
-        width,
-        function() return addonTable.GetThemeModeLabel() end,
-        function()
-            local options = {}
-            for _, themeMode in ipairs(addonTable.ThemeModes) do
-                table.insert(options, { id = themeMode.id, label = themeMode.label })
-            end
-            return options
-        end,
-        function(id)
-            addonTable.SetThemeMode(id)
-        end
-    )
-end
-
-function addonTable.CreateThemeDropdown(parent, width)
-    return addonTable.CreateSimpleDropdown(
-        parent,
-        width,
-        function() return addonTable.GetThemePresetLabel() end,
-        function()
-            local options = {}
-            for _, preset in ipairs(addonTable.ThemePresets) do
-                table.insert(options, { id = preset.id, label = preset.label })
-            end
-            return options
-        end,
-        function(id)
-            addonTable.SetThemePreset(id)
-        end
-    )
-end
-
-function addonTable.CreateThemeStyleDropdown(parent, width)
-    return addonTable.CreateSimpleDropdown(
-        parent,
-        width,
-        function() return addonTable.GetThemeStyleLabel() end,
-        function()
-            local options = {}
-            for _, style in ipairs(addonTable.ThemeStyles) do
-                table.insert(options, { id = style.id, label = style.label })
-            end
-            return options
-        end,
-        function(id)
-            addonTable.SetThemeStyle(id)
-        end
-    )
 end
 
 function addonTable.CreateCogButton(parent, size)

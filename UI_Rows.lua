@@ -488,7 +488,6 @@ end)
 do
 local footer = CreateFrame("Frame", nil, OAK_LFG)
 footer:SetHeight(20)
-addonTable.Footer = footer
 local function ApplyFooterInsets()
     local pad = GetThemeLayoutPad()
     footer:ClearAllPoints()
@@ -612,10 +611,11 @@ function addonTable.UpdateGroupBuffs()
     end
 
     if isBrowser then
-        -- Browser mode: show group count, hide lust/brez indicators
+        -- Browser mode: hide lust/brez indicators
         lustText:Hide()
         brezText:Hide()
-        groupCountText:Show()
+        -- The modern header already shows the count.
+        groupCountText:SetShown(not IS_MODERN)
         return
     end
 
@@ -2707,38 +2707,6 @@ function addonTable.GetActiveListingDungeonName(entryInfo, activityID)
     end
 
     return nil
-end
-
-function addonTable.GetDungeonUpgradeCount(data)
-    if type(data) ~= "table" then
-        return 0
-    end
-
-    local candidates = {
-        data.numChests,
-        data.numChestUpgrades,
-        data.chests,
-        data.upgradeChests,
-        data.numBonusChests,
-        data.bonusChests,
-        data.chestCount,
-        data.upgrades,
-        data.numUpgrades,
-        data.numKeystoneUpgrades,
-        data.keystoneUpgrades,
-        data.numLevelsAbove,
-        data.levelsAbove,
-        data.timewornUpgrade,
-        data.upgradeLevel,
-    }
-    for _, candidate in ipairs(candidates) do
-        local value = tonumber(candidate)
-        if value and value > 0 then
-            return math.floor(value)
-        end
-    end
-
-    return 0
 end
 
 function addonTable.FormatDungeonBestLine(level, mapName, data)

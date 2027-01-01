@@ -55,6 +55,7 @@ function addonTable.SetButtonIcon(button, name)
     if button.OakPrimary then
         button.icon:SetVertexColor(0.07, 0.06, 0.04)
     end
+    button:RefreshAutoWidth()
 end
 
 -- The night forest behind a title. The picture takes the style's tint and the
@@ -121,7 +122,7 @@ end
 
 function addonTable.ApplyModernPanel(panel, title, hasOwnCorner)
     if not panel.OakHeader then
-        local art = CreateArt(panel, PANEL_HEADER_HEIGHT + 24, 560)
+        local art = CreateArt(panel, PANEL_HEADER_HEIGHT, 560)
         art:SetPoint("TOPLEFT", 1, -1)
         art:SetPoint("TOPRIGHT", -1, -1)
         art:SetFrameLevel(panel:GetFrameLevel())
@@ -176,6 +177,35 @@ function addonTable.ApplyModernSlider(slider)
     slider.OakTrack:SetVertexColor(unpack(addonTable.OAK_COLOR_BORDER))
     SetAccent(slider.OakFill, 0.7)
     return thumb
+end
+
+-- Blizzard's dropdown with Oak's flat look. Its own art is hidden by alpha,
+-- because the template swaps the arrow on hover.
+function addonTable.ApplyModernDropdown(dropdown)
+    dropdown.Background:SetAlpha(0)
+    dropdown.Arrow:SetAlpha(0)
+    dropdown:SetHeight(22)
+
+    local fill = CreateFrame("Frame", nil, dropdown, "BackdropTemplate")
+    fill:SetAllPoints()
+    fill:SetFrameLevel(math.max(dropdown:GetFrameLevel() - 1, 0))
+    fill:SetBackdrop(addonTable.GetBackdropStyle("button"))
+
+    local arrow = dropdown:CreateTexture(nil, "OVERLAY")
+    arrow:SetSize(14, 14)
+    arrow:SetPoint("RIGHT", -5, 0)
+    addonTable.SetIcon(arrow, "chevron")
+
+    dropdown.Text:SetFontObject("SorterClassic_FontRegular")
+    dropdown.Text:ClearAllPoints()
+    dropdown.Text:SetPoint("LEFT", 8, 0)
+    dropdown.Text:SetPoint("RIGHT", arrow, "LEFT", -4, 0)
+
+    addonTable.RegisterThemeRefresh("dropdown_" .. tostring(dropdown), function()
+        fill:SetBackdropColor(unpack(addonTable.OAK_COLOR_PANE))
+        fill:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
+        SetAccent(arrow)
+    end)
 end
 
 -- Hides Blizzard's pieces by alpha, because the bar swaps their art on hover.
@@ -265,7 +295,6 @@ local rail = CreateFrame("Frame", nil, OAK_LFG)
 rail:SetPoint("TOPRIGHT", OAK_LFG, "TOPLEFT")
 rail:SetPoint("BOTTOMRIGHT", OAK_LFG, "BOTTOMLEFT")
 rail:SetWidth(RAIL_WIDTH)
-addonTable.ModernRail = rail
 
 rail.shade = rail:CreateTexture(nil, "BACKGROUND")
 rail.shade:SetTexture(FLAT)

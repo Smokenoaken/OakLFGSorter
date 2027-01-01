@@ -639,10 +639,6 @@ local function BuildDeclinedMemoryKey(result)
     return "activityLeader:" .. tostring(activityID) .. "|" .. leaderName
 end
 
-function addonTable.GetDeclinedMemoryKey(result)
-    return BuildDeclinedMemoryKey(result)
-end
-
 local function GetDeclinedMemoryNow()
     if type(time) == "function" then
         return tonumber(time()) or 0
@@ -946,7 +942,6 @@ local function GetSearchResultPlayers(searchResultID, numMembers)
     return players
 end
 
-addonTable.GetSearchResultPlayers = GetSearchResultPlayers
 
 local function SearchResultPlayersReusable(previous, numMembers, roleCounts)
     if not previous or type(previous.players) ~= "table" then
@@ -1262,7 +1257,6 @@ local function GetRaidListingInfo(searchResultID, resultInfo, activityInfo)
     }
 end
 
-addonTable.GetRaidListingInfo = GetRaidListingInfo
 
 local function ParseResultPlaystyleText(resultInfo)
     local haystack = strlower((resultInfo and resultInfo.name or "") .. " " .. (resultInfo and resultInfo.comment or ""))
@@ -1880,7 +1874,6 @@ local function FetchSearchResultData()
 end
 addonTable.FetchSearchResultData = FetchSearchResultData
 
-addonTable.GetCurrentSeasonFilterMask = GetCurrentSeasonFilterMask
 
 local function ResolveActivityGroupID(activityInfo)
     if type(activityInfo) ~= "table" then
@@ -2848,28 +2841,6 @@ function addonTable.GetRaidProgressSummary(rioProfile, preferredRaidName, prefer
     return bestSummary
 end
 
-function addonTable.AppendMythicPlusMilestonesToTooltip(tooltip, rioProfile)
-    local mPlus = rioProfile and rioProfile.mythicKeystoneProfile
-    if type(tooltip) ~= "table" or type(mPlus) ~= "table" then
-        return false
-    end
-
-    local milestones = mPlus.sortedMilestones
-    if type(milestones) ~= "table" or #milestones == 0 then
-        return false
-    end
-
-    tooltip:AddLine(" ")
-    tooltip:AddLine("Raider.IO M+ Score", 1, 0.82, 0)
-    for _, milestone in ipairs(milestones) do
-        if type(milestone) == "table" and milestone.label and milestone.text then
-            tooltip:AddDoubleLine(milestone.label, milestone.text, 1, 1, 1, 1, 1, 1)
-        end
-    end
-
-    return true
-end
-
 local function FetchApplicantData()
     local listingContext = addonTable.UpdateListingContext()
     local listingMode = listingContext and listingContext.mode or "generic"
@@ -3173,10 +3144,7 @@ VarEventFrame:SetScript("OnEvent", function(self, event, loadedAddon)
     if event == "ADDON_LOADED" then
         if loadedAddon == addonName then
             SetupApplicantPingMuteHook()
-            local savedScale = OakLFGSorterDB.scale or 1.0
-            OAK_LFG:SetScale(savedScale)
-            addonTable.ScaleSlider:SetValue(savedScale)
-            addonTable.ScaleEdit:SetText(string.format("%.2f", savedScale))
+            OAK_LFG:SetScale(OakLFGSorterDB.scale or 1)
 
             if OakLFGSorterDB.framePos then 
                 OAK_LFG:ClearAllPoints()
@@ -3217,8 +3185,8 @@ VarEventFrame:SetScript("OnEvent", function(self, event, loadedAddon)
         if addonTable.FilterPanel and addonTable.FilterPanel:IsShown() and addonTable.SyncApplicantFilterPanelControls then
             addonTable.SyncApplicantFilterPanelControls()
         end
-        if addonTable.BrowserFilterPanel and addonTable.BrowserFilterPanel:IsShown() and addonTable.SyncSharedLowLatencyToggles then
-            addonTable.SyncSharedLowLatencyToggles()
+        if addonTable.BrowserFilterPanel and addonTable.BrowserFilterPanel:IsShown() and addonTable.SyncRegionFilterBoxes then
+            addonTable.SyncRegionFilterBoxes()
         end
         if OAK_LFG:IsShown() and C_LFGList.HasActiveEntryInfo() then
             -- Roster changes can arrive in bursts while applicants are joining
@@ -3281,44 +3249,17 @@ end
 
 local function OakLFGSorterCommand(msg)
     if msg and msg:lower() == "reset" then
-        if OakLFGSorterDB then
-            OakLFGSorterDB.framePos = nil
-            OakLFGSorterDB.frameUserPlaced = false
-            OakLFGSorterDB.scale = 1.0
-            OakLFGSorterDB.hideNotes = false
-        end
-        if addonTable.ScaleSlider then addonTable.ScaleSlider:SetValue(1.0) end
-        if addonTable.AutoPosition then addonTable.AutoPosition() end
-        if addonTable.ResetSearchWindow then
-            addonTable.ResetSearchWindow()
-        end
+        OakLFGSorterDB.hideNotes = false
+        addonTable.ResetWindowPosition()
         if addonTable.ApplyHideNotesLayout then
             addonTable.ApplyHideNotesLayout()
         end
 
-        if C_LFGList.HasActiveEntryInfo() then
-            OAK_LFG:Show()
-        elseif addonTable.OAK_SEARCH then
-            addonTable.OAK_SEARCH:Show()
-        else
-            OAK_LFG:Show()
-        end
+        OAK_LFG:Show()
 
         print("|cFF00FF00Oak LFG Sorter:|r Applicant and search window position, scale, and note settings reset.")
     else
-        if addonTable.ToggleBrowserWindow then
-            addonTable.ToggleBrowserWindow()
-        else
-            addonTable.userExplicitlyClosed = false
-            if C_LFGList.HasActiveEntryInfo() then
-                if OAK_LFG:IsShown() then OAK_LFG:Hide() else OAK_LFG:Show() end
-            elseif addonTable.OAK_SEARCH then
-                local OAK_SEARCH = addonTable.OAK_SEARCH
-                if OAK_SEARCH:IsShown() then OAK_SEARCH:Hide() else OAK_SEARCH:Show() end
-            else
-                if OAK_LFG:IsShown() then OAK_LFG:Hide() else OAK_LFG:Show() end
-            end
-        end
+        addonTable.ToggleBrowserWindow()
     end
 end
 
