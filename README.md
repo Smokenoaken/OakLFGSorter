@@ -17,7 +17,7 @@ Current repo version: `4.0.34`
 ## Requirements
 
 - World of Warcraft Retail
-- Interface version `120001`
+- Interface version `120107` (Retail 12.1.7); [OakLFGSorter.toc](OakLFGSorter.toc) lists every supported version
 - Raider.IO is optional, but supported for score/profile data
 
 ## Installation
