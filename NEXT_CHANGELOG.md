@@ -27,3 +27,4 @@ Added Leave All Queues to the Dungeon Finder and Raid Finder tabs
 Raid Finder lists the newest raid first
 Dungeon Finder, Raid Finder and PvP queues now show the rewards for each activity, with the game's own tooltip for each one
 Each Raid Finder wing has its own Join button, so it is clear that wings are joined one at a time
+Added Select All for specific and follower dungeons, and a box on each group of dungeons that picks the whole group

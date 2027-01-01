@@ -25,6 +25,7 @@ local TALL_ROW_HEIGHT = 36
 local DETAILS_HEIGHT = 18
 local PART_GAP = 8
 local JOIN_WIDTH = 54
+local SELECT_ALL_WIDTH = 78
 local ENLISTMENT_BONUS_SPELL = BATTLEGROUND_ENLISTMENT_BONUS
 local ROLES = { "TANK", "HEALER", "DAMAGER" }
 local MAX_ROLE_SHORTAGE = 3
@@ -398,9 +399,12 @@ local function AddDungeonRow(rows, id, kind, indent)
     })
 end
 
-local function AddHeaderRow(rows, key, label, note, isNoteGreen)
+-- selectable and kind: the dungeons a header's own box picks. Raid headers have none.
+local function AddHeaderRow(rows, key, label, note, isNoteGreen, selectable, kind)
     table.insert(rows, {
         header = key,
+        selectable = selectable,
+        kind = kind,
         label = label,
         note = note,
         isNoteGreen = isNoteGreen,
@@ -411,31 +415,37 @@ end
 
 -- One pass over the game's own list, under the headers the game gives it.
 local function AddDungeonSections(rows, wantsFollower)
+    local kind = wantsFollower and "follower" or "specific"
     local title = {
         isTitle = true,
         label = wantsFollower and LFG_TYPE_FOLLOWER_DUNGEON or SPECIFIC_DUNGEONS,
-        note = L["Pick one or more"],
+        selectable = {},
+        kind = kind,
     }
     local hidden = {}
     for _, lock in ipairs(C_LFGInfo.GetLFDLockStates()) do
         hidden[lock.lfgID] = lock.hideEntry
     end
-    local header, entries
+    local header, entries, hasTitle
     local function Flush()
         if header and #entries > 0 then
-            local key = (wantsFollower and "follower" or "specific") .. header
-            if title then
+            if not hasTitle then
                 table.insert(rows, title)
-                title = nil
+                hasTitle = true
             end
             local pickedCount = 0
+            local selectable = {}
             for _, id in ipairs(entries) do
                 pickedCount = pickedCount + (picked.dungeon[id] and 1 or 0)
+                if IsLFGDungeonJoinable(id) then
+                    table.insert(selectable, id)
+                    table.insert(title.selectable, id)
+                end
             end
             local note = pickedCount > 0 and L["%d picked"]:format(pickedCount) or L["Dungeons: %d"]:format(#entries)
-            if AddHeaderRow(rows, key, (GetLFGDungeonInfo(header)), note) then
+            if AddHeaderRow(rows, kind .. header, (GetLFGDungeonInfo(header)), note, false, selectable, kind) then
                 for _, id in ipairs(entries) do
-                    AddDungeonRow(rows, id, wantsFollower and "follower" or "specific", true)
+                    AddDungeonRow(rows, id, kind, true)
                 end
             end
         end
@@ -478,6 +488,29 @@ local function PickDungeon(row)
         pickedDungeonKind = row.kind
     end
     picked.dungeon[row.id] = not picked.dungeon[row.id] or nil
+end
+
+local function AreAllPicked(ids)
+    for _, id in ipairs(ids) do
+        if not picked.dungeon[id] then
+            return false
+        end
+    end
+    return #ids > 0
+end
+
+-- Picks every dungeon of a section or header, or clears them when all are picked already.
+local function ToggleAll(data)
+    local isPicked = not AreAllPicked(data.selectable) or nil
+    if data.kind ~= pickedDungeonKind then
+        wipe(picked.dungeon)
+        pickedDungeonKind = data.kind
+    end
+    for _, id in ipairs(data.selectable) do
+        picked.dungeon[id] = isPicked
+    end
+    PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+    Refresh()
 end
 
 local function GetDungeonBlock()
@@ -895,6 +928,19 @@ local function CreateRow()
     row.box = CreateFrame("Frame", nil, row, "BackdropTemplate")
     row.box:SetSize(13, 13)
     addonTable.ApplyBackdropStyle(row.box, "button")
+    -- A header's box picks its whole group, while the rest of the header opens it.
+    row.boxButton = CreateFrame("Button", nil, row)
+    row.boxButton:SetSize(20, ROW_HEIGHT)
+    row.boxButton:SetPoint("CENTER", row.box, "CENTER")
+    row.boxButton:SetScript("OnClick", function()
+        ToggleAll(row.data)
+    end)
+    row.selectAll = addonTable.CreateFlatButton(row, L["Select All"], SELECT_ALL_WIDTH)
+    row.selectAll:SetHeight(20)
+    row.selectAll:SetPoint("RIGHT", row, "RIGHT", -2, 1)
+    row.selectAll:SetScript("OnClick", function()
+        ToggleAll(row.data)
+    end)
     row.radio = row:CreateTexture(nil, "ARTWORK")
     row.radio:SetSize(16, 16)
     row.radio:SetAtlas("common-radiobutton-circle")
@@ -970,16 +1016,22 @@ local function DrawRow(row, data)
         row.join:SetEnabled(data.canPress)
         row.join:SetAlpha(data.canPress and 1 or 0.4)
     end
-    row.box:SetShown(isPickable and not data.isSingle)
-    row.box:SetPoint("LEFT", row, "LEFT", indent, 0)
-    addonTable.ApplyToggleVisual(row.box, nil, isPicked)
+    local hasSelectable = data.selectable ~= nil and #data.selectable > 0
+    local isGroup = hasSelectable and data.header ~= nil
+    local areAllPicked = hasSelectable and AreAllPicked(data.selectable)
+    row.boxButton:SetShown(isGroup)
+    row.selectAll:SetShown(hasSelectable and data.isTitle == true)
+    row.selectAll:SetLabel(areAllPicked and L["Clear All"] or L["Select All"])
+    row.box:SetShown(isGroup or isPickable and not data.isSingle)
+    row.box:SetPoint("LEFT", row, "LEFT", isGroup and 26 or indent, 0)
+    addonTable.ApplyToggleVisual(row.box, nil, isPicked or areAllPicked)
     row.box:SetAlpha(data.isLocked and 0.4 or 1)
     row:GetHighlightTexture():SetAlpha((data.isTitle or data.isWing) and 0 or 0.06)
 
-    local labelX = isPickable and indent + 20 or data.header and 26 or data.isWing and 10 or 2
+    local labelX = isPickable and indent + 20 or isGroup and 46 or data.header and 26 or data.isWing and 10 or 2
     row.note:SetText(data.note or "")
     row.label:SetText(data.label or "")
-    local rightWidth = data.isWing and JOIN_WIDTH or row.note:GetUnboundedStringWidth()
+    local rightWidth = data.isWing and JOIN_WIDTH or data.isTitle and hasSelectable and SELECT_ALL_WIDTH or row.note:GetUnboundedStringWidth()
     local labelWidth = CONTENT_WIDTH - labelX - rightWidth - 12
     row.label:SetWidth(labelWidth)
     local parts = data.GetRewards and data.GetRewards(data.id) or {}
