@@ -13,11 +13,11 @@ end
 -- into Blizzard's two protected text boxes, so those are moved into this form while
 -- it is open and put back when it closes. Never call SetText on them.
 
-local PANEL_WIDTH = 330
-local PADDING = 20
-local CONTENT_WIDTH = PANEL_WIDTH - (PADDING * 2)
+local PADDING = addonTable.SIDE_PANEL_PADDING
+local CONTENT_WIDTH = 252
+local PANEL_WIDTH = CONTENT_WIDTH + PADDING * 2
 -- Dropdowns carry their name on the left, so each one is clear before it is opened.
-local CAPTION_WIDTH = 88
+local CAPTION_WIDTH = 78
 local DUNGEON_CATEGORY_ID = 2
 local TARGET_CAPTIONS = { [DUNGEON_CATEGORY_ID] = L["Dungeon"], [3] = L["Raid"], [121] = L["Delve"] }
 local CREATE_TIMEOUT = 10
@@ -448,7 +448,8 @@ local function HideArt(art, texture)
 end
 
 local function MoveBox(frame, host)
-    local home = { parent = frame:GetParent(), level = frame:GetFrameLevel(), point = { frame:GetPoint(1) } }
+    local home = { parent = frame:GetParent(), level = frame:GetFrameLevel(), width = frame:GetWidth(), point = { frame:GetPoint(1) } }
+    frame:SetWidth(CONTENT_WIDTH - 14)
     frame:SetParent(host)
     frame:ClearAllPoints()
     frame:SetPoint("LEFT", host, "LEFT", 7, 0)
@@ -462,7 +463,14 @@ local function ReturnBox(frame, home)
     frame:ClearAllPoints()
     frame:SetPoint(unpack(home.point))
     frame:SetFrameLevel(home.level)
+    frame:SetWidth(home.width)
     frame:Show()
+end
+
+-- The text inside the details box has its own width, set the way Blizzard's template does.
+local function FitDescription(description)
+    description.EditBox:SetWidth(description:GetWidth() - 18)
+    description.EditBox.Instructions:SetWidth(description:GetWidth())
 end
 
 local function BorrowTextBoxes()
@@ -488,6 +496,7 @@ local function BorrowTextBoxes()
     end)
     borrowed.nameHome = MoveBox(name, panel.nameHost)
     borrowed.descriptionHome = MoveBox(description, panel.descriptionHost)
+    FitDescription(description)
 
     if not panel.watchesBlizzardForm then
         panel.watchesBlizzardForm = true
@@ -511,6 +520,7 @@ local function ReturnTextBoxes()
     end
     ReturnBox(state.name, state.nameHome)
     ReturnBox(state.description, state.descriptionHome)
+    FitDescription(state.description)
     for texture, alpha in pairs(state.art) do
         texture:SetAlpha(alpha)
     end
@@ -591,7 +601,7 @@ local function CreateRequirement(requirement)
     row.label:SetText(requirement.label)
 
     local box = CreateFrame("EditBox", nil, row, "BackdropTemplate")
-    box:SetSize(70, 20)
+    box:SetSize(54, 20)
     box:SetPoint("RIGHT")
     box:SetFontObject("SorterClassic_FontRegular")
     box:SetJustifyH("CENTER")
@@ -687,10 +697,10 @@ local function CreatePanel()
 
     panel.nameLabel = CreateLabel(LFG_LIST_TITLE)
     panel.nameHost = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    panel.nameHost:SetSize(CONTENT_WIDTH + 8, 26)
+    panel.nameHost:SetSize(CONTENT_WIDTH, 26)
     panel.descriptionLabel = CreateLabel(LFG_LIST_DETAILS)
     panel.descriptionHost = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    panel.descriptionHost:SetSize(CONTENT_WIDTH + 8, 58)
+    panel.descriptionHost:SetSize(CONTENT_WIDTH, 58)
     table.insert(panel.labels, panel.nameLabel)
     table.insert(panel.labels, panel.descriptionLabel)
 
@@ -793,9 +803,9 @@ Refresh = function()
     end
 
     Place(panel.nameLabel, true, 3)
-    Place(panel.nameHost, true, 8, -4)
+    Place(panel.nameHost, true, 8)
     Place(panel.descriptionLabel, true, 3)
-    Place(panel.descriptionHost, true, 10, -4)
+    Place(panel.descriptionHost, true, 10)
     if borrowed then
         -- Blizzard's lock button and tooltips read the selection from the box's parent.
         for _, host in ipairs({ panel.nameHost, panel.descriptionHost }) do

@@ -295,7 +295,7 @@ local function GetVaultRows()
 end
 
 local panel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
-panel:SetSize(246, 408)
+panel:SetSize(216, 390)
 panel:SetBackdrop({
     bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
@@ -441,17 +441,17 @@ local colKey = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 colKey:SetWidth(28)
 colKey:SetJustifyH("CENTER")
 colKey:ClearAllPoints()
-colKey:SetPoint("LEFT", bestHeader, "LEFT", 126, 0)
+colKey:SetPoint("LEFT", bestHeader, "LEFT", 100, 0)
 colKey:SetText(L["Key"])
 local colTime = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 colTime:ClearAllPoints()
-colTime:SetPoint("LEFT", bestHeader, "LEFT", 156, 0)
+colTime:SetPoint("LEFT", bestHeader, "LEFT", 128, 0)
 colTime:SetWidth(44)
 colTime:SetJustifyH("CENTER")
 colTime:SetText(L["Time"])
 local colScore = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 colScore:ClearAllPoints()
-colScore:SetPoint("LEFT", bestHeader, "LEFT", 204, 0)
+colScore:SetPoint("LEFT", bestHeader, "LEFT", 174, 0)
 colScore:SetWidth(22)
 colScore:SetJustifyH("CENTER")
 colScore:SetText(L["Score"])
@@ -459,7 +459,7 @@ colScore:SetText(L["Score"])
 local dungeonRows = {}
 for i = 1, 8 do
     local row = CreateFrame("Button", nil, panel, "InsecureActionButtonTemplate")
-    row:SetSize(226, 15)
+    row:SetSize(196, 15)
     row:RegisterForClicks("AnyUp", "AnyDown")
     if i == 1 then
         row:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -160)
@@ -468,18 +468,19 @@ for i = 1, 8 do
     end
     row.name = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
     row.name:SetPoint("LEFT", row, "LEFT", 0, 0)
-    row.name:SetWidth(128)
+    row.name:SetWidth(100)
+    row.name:SetWordWrap(false)
     row.name:SetJustifyH("LEFT")
     row.level = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    row.level:SetPoint("LEFT", row, "LEFT", 126, 0)
+    row.level:SetPoint("LEFT", row, "LEFT", 100, 0)
     row.level:SetWidth(28)
     row.level:SetJustifyH("CENTER")
     row.time = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    row.time:SetPoint("LEFT", row, "LEFT", 156, 0)
+    row.time:SetPoint("LEFT", row, "LEFT", 128, 0)
     row.time:SetWidth(44)
     row.time:SetJustifyH("CENTER")
     row.score = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    row.score:SetPoint("LEFT", row, "LEFT", 204, 0)
+    row.score:SetPoint("LEFT", row, "LEFT", 174, 0)
     row.score:SetWidth(22)
     row.score:SetJustifyH("CENTER")
     row:SetScript("OnEnter", function(self)
@@ -507,7 +508,7 @@ vaultHeader:SetText(L["Great Vault"])
 local vaultRows = {}
 for i = 1, 3 do
     local button = CreateFrame("Button", nil, panel, "BackdropTemplate")
-    button:SetSize(226, 20)
+    button:SetSize(196, 20)
     if i == 1 then
         button:SetPoint("TOPLEFT", vaultHeader, "BOTTOMLEFT", 0, -3)
     else
@@ -522,7 +523,7 @@ for i = 1, 3 do
     button.label:SetJustifyH("LEFT")
     button.value = button:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
     button.value:SetPoint("RIGHT", button, "RIGHT", -8, 0)
-    button.value:SetWidth(164)
+    button.value:SetWidth(112)
     button.value:SetJustifyH("RIGHT")
     button:SetScript("OnClick", function()
         if IsRestrictedCombatInInstance() then

@@ -864,7 +864,6 @@ function addonTable.IsAppliedRoleFilled(result)
 end
 
 local registeredFontDropdowns = {}
-local fontDropdownCounter = 0
 local registeredThemeRefreshers = {}
 local registeredFlatButtons = {}
 local registeredCogButtons = {}
@@ -1895,7 +1894,27 @@ function addonTable.ApplyScrollBarChrome(scrollBar)
     end
 end
 
+-- A scroll area with the same bar as the main list. The bar sits just right of the
+-- area and hides when everything fits.
+function addonTable.CreateScrollFrame(parent)
+    local scrollFrame = CreateFrame("ScrollFrame", nil, parent)
+    local scrollBar = CreateFrame("EventFrame", nil, parent, "MinimalScrollBar")
+    scrollBar:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", 2, 0)
+    scrollBar:SetPoint("BOTTOMLEFT", scrollFrame, "BOTTOMRIGHT", 2, 0)
+    scrollBar:SetHideIfUnscrollable(true)
+    ScrollUtil.InitScrollFrameWithScrollBar(scrollFrame, scrollBar)
+
+    addonTable.ApplyScrollBarChrome(scrollBar)
+    addonTable.RegisterThemeRefresh("scroll_bar_" .. tostring(scrollBar), function()
+        addonTable.ApplyScrollBarChrome(scrollBar)
+    end)
+    return scrollFrame
+end
+
 LoadThemeColors()
+
+-- The space between a side panel's edge and its content. Classic frames have a thick border.
+addonTable.SIDE_PANEL_PADDING = addonTable.IsModernTheme() and 12 or 18
 
 function addonTable.GetBackdropStyle(kind)
     if kind == "button" then
@@ -2153,31 +2172,8 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
         listFrame:SetFrameStrata("FULLSCREEN_DIALOG")
         listFrame:Hide()
 
-        fontDropdownCounter = fontDropdownCounter + 1
-        local scrollFrame = CreateFrame("ScrollFrame", "SorterClassicSimpleDropdownScroll" .. fontDropdownCounter, listFrame, "UIPanelScrollFrameTemplate")
+        local scrollFrame = addonTable.CreateScrollFrame(listFrame)
         scrollFrame:SetPoint("TOPLEFT", listFrame, "TOPLEFT", 1, -1)
-        scrollFrame:SetPoint("BOTTOMRIGHT", listFrame, "BOTTOMRIGHT", -24, 1)
-
-        local scrollBar = _G[scrollFrame:GetName() .. "ScrollBar"]
-        local scrollThumb
-        if scrollBar then
-            local upBtn = _G[scrollFrame:GetName() .. "ScrollBarScrollUpButton"]
-            local downBtn = _G[scrollFrame:GetName() .. "ScrollBarScrollDownButton"]
-            if upBtn then upBtn:Hide(); upBtn:SetSize(0.1, 0.1) end
-            if downBtn then downBtn:Hide(); downBtn:SetSize(0.1, 0.1) end
-            local topTex = _G[scrollFrame:GetName() .. "ScrollBarTop"]
-            local bottomTex = _G[scrollFrame:GetName() .. "ScrollBarBottom"]
-            local midTex = _G[scrollFrame:GetName() .. "ScrollBarMiddle"]
-            if topTex then topTex:Hide() end
-            if bottomTex then bottomTex:Hide() end
-            if midTex then midTex:Hide() end
-            scrollThumb = scrollBar:GetThumbTexture()
-            if scrollThumb then
-                scrollThumb:SetTexture(addonTable.FLAT_TEX)
-                scrollThumb:SetSize(8, 60)
-            end
-            scrollBar:SetWidth(8)
-        end
 
         local child = CreateFrame("Frame")
         child:SetSize(width, 1)
@@ -2194,7 +2190,11 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
         local function RefreshOptions()
             local options = optionListProvider() or {}
             local height = math.min(#options, 8) * 22 + 2
-            listFrame:SetSize(width + 18, math.max(height, 24))
+            -- A list that scrolls keeps its right edge free for the scroll bar.
+            local barWidth = #options > 8 and 12 or 1
+            local optionWidth = width - 1 - barWidth
+            listFrame:SetSize(width, math.max(height, 24))
+            scrollFrame:SetPoint("BOTTOMRIGHT", listFrame, "BOTTOMRIGHT", -barWidth, 1)
             child:SetHeight(math.max(1, #options * 22))
 
             for _, button in ipairs(optionButtons) do
@@ -2219,7 +2219,7 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
                 end
 
                 optionButton:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -((index - 1) * 22))
-                optionButton:SetSize(width, 22)
+                optionButton:SetSize(optionWidth, 22)
                 optionButton.bg:SetColorTexture(unpack(addonTable.OAK_COLOR_BG))
                 if option.font then
                     optionButton.text:SetFont(option.font, 12, "")
@@ -2282,9 +2282,6 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
             listFrame:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
             if dropdownButton.arrow then
                 dropdownButton.arrow:SetVertexColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-            end
-            if scrollThumb then
-                scrollThumb:SetVertexColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
             end
             RefreshSelection()
             if listFrame:IsShown() then

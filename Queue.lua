@@ -13,10 +13,13 @@ end
 -- is laid over Oak's button while the mouse is on it, and the player's press is passed
 -- to Blizzard's own hidden buttons. That cannot be set up in combat.
 
-local PANEL_WIDTH = 330
+local PADDING = addonTable.SIDE_PANEL_PADDING
+local CONTENT_WIDTH = 246
+local PANEL_WIDTH = CONTENT_WIDTH + PADDING * 2
 local PANEL_HEIGHT = 500
-local PADDING = 18
 local ROW_HEIGHT = 24
+-- For a name that needs a second line.
+local TALL_ROW_HEIGHT = 36
 local ROLES = { "TANK", "HEALER", "DAMAGER" }
 local MAX_ROLE_SHORTAGE = 3
 
@@ -213,7 +216,7 @@ local function GetPickedIDs(tab)
     return ids
 end
 
--- The roles the game is paying extra for.
+-- The roles the game is paying extra for: as icons for the row, and in words.
 local function GetShortageText(id)
     if IsInGroup(LE_PARTY_CATEGORY_HOME) then
         return nil
@@ -222,12 +225,20 @@ local function GetShortageText(id)
     for index = 1, MAX_ROLE_SHORTAGE do
         local eligible, tank, healer, damager, itemCount, money, xp = GetLFGRoleShortageRewards(id, index)
         if eligible and (itemCount ~= 0 or money ~= 0 or xp ~= 0) then
-            if tank then table.insert(roles, TANK) end
-            if healer then table.insert(roles, HEALER) end
-            if damager then table.insert(roles, DAMAGER) end
+            if tank then table.insert(roles, "TANK") end
+            if healer then table.insert(roles, "HEALER") end
+            if damager then table.insert(roles, "DAMAGER") end
         end
     end
-    return #roles > 0 and L["Bonus: %s"]:format(table.concat(roles, ", ")) or nil
+    if #roles == 0 then
+        return nil
+    end
+    local icons, names = {}, {}
+    for index, role in ipairs(roles) do
+        icons[index] = CreateAtlasMarkup(GetMicroIconForRole(role), 14, 14)
+        names[index] = _G[role]
+    end
+    return L["Bonus: %s"]:format(table.concat(icons)), L["Bonus: %s"]:format(table.concat(names, ", "))
 end
 
 -- Dungeon Finder ------------------------------------------------------------
@@ -237,14 +248,18 @@ local function AddDungeonRow(rows, id, kind, indent)
     if not isJoinableByPlayer then
         return
     end
+    local shortage, shortageTooltip
+    if kind == "random" then
+        shortage, shortageTooltip = GetShortageText(id)
+    end
     table.insert(rows, {
         id = id,
         kind = kind,
         label = (GetLFGDungeonInfo(id)),
-        note = kind == "random" and GetShortageText(id) or nil,
+        note = shortage,
         indent = indent,
         isLocked = not isJoinableByAll,
-        tooltip = not isJoinableByAll and LFGConstructDeclinedMessage(id) or nil,
+        tooltip = not isJoinableByAll and LFGConstructDeclinedMessage(id) or shortageTooltip,
     })
 end
 
@@ -376,7 +391,7 @@ local function GetRaidRows()
             end
             local kills, bosses = GetRaidKillText(id)
             local mode = GetLFGMode(RF, id)
-            local shortage = GetShortageText(id)
+            local shortage, shortageTooltip = GetShortageText(id)
             table.insert(raids[raidName], {
                 id = id,
                 label = name,
@@ -384,7 +399,8 @@ local function GetRaidRows()
                 isQueued = IsQueued(mode),
                 indent = true,
                 isLocked = not isJoinableByAll,
-                tooltip = not isJoinableByAll and LFGConstructDeclinedMessage(id) or bosses,
+                tooltip = not isJoinableByAll and LFGConstructDeclinedMessage(id)
+                    or shortageTooltip and (shortageTooltip .. "\n" .. bosses) or bosses,
             })
         end
     end
@@ -612,10 +628,10 @@ local function CreateRow()
     row.bg:SetAllPoints()
     row.bg:SetTexture(addonTable.FLAT_TEX)
     row.note = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    row.note:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    row.note:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     row.label = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
     row.label:SetJustifyH("LEFT")
-    row.label:SetWordWrap(false)
+    row.label:SetMaxLines(2)
     -- What the row does: an arrow opens a section, a box picks an entry.
     row.arrow = row:CreateTexture(nil, "ARTWORK")
     row.arrow:SetSize(12, 12)
@@ -629,7 +645,6 @@ local function CreateRow()
     row.line:SetPoint("BOTTOMRIGHT")
     row.line:SetHeight(1)
     row:SetHighlightTexture(addonTable.FLAT_TEX, "ADD")
-    row:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.06)
     row:SetScript("OnClick", function(self)
         local data = self.data
         if data.header then
@@ -671,13 +686,15 @@ local function DrawRow(row, data)
     row.box:SetPoint("LEFT", row, "LEFT", indent, 0)
     addonTable.ApplyToggleVisual(row.box, nil, isPicked)
     row.box:SetAlpha(data.isLocked and 0.4 or 1)
-    row:GetHighlightTexture():SetAlpha(data.isTitle and 0 or 1)
+    row:GetHighlightTexture():SetAlpha(data.isTitle and 0 or 0.06)
 
-    row.label:ClearAllPoints()
-    row.label:SetPoint("LEFT", row, "LEFT", isPickable and indent + 20 or data.header and 26 or 2, 0)
-    row.label:SetPoint("RIGHT", row.note, "LEFT", -6, 0)
-    row.label:SetText(data.label or "")
+    local labelX = isPickable and indent + 20 or data.header and 26 or 2
     row.note:SetText(data.note or "")
+    row.label:SetText(data.label or "")
+    row.label:SetPoint("LEFT", row, "LEFT", labelX, 0)
+    local labelWidth = CONTENT_WIDTH - labelX - row.note:GetUnboundedStringWidth() - 12
+    row.label:SetWidth(labelWidth)
+    row:SetHeight(row.label:GetUnboundedStringWidth() > labelWidth and TALL_ROW_HEIGHT or ROW_HEIGHT)
     if isPicked then
         row.bg:SetVertexColor(accent.r, accent.g, accent.b, 0.30)
     elseif data.header then
@@ -727,21 +744,23 @@ Refresh = function()
     end
 
     local rows = tab.GetRows()
+    local listHeight = 0
     for index, data in ipairs(rows) do
         local row = panel.rows[index]
         if not row then
             row = CreateRow()
-            row:SetPoint("TOPLEFT", panel.list, "TOPLEFT", 0, -(index - 1) * (ROW_HEIGHT + 1))
-            row:SetPoint("RIGHT", panel.list, "RIGHT")
+            row:SetWidth(CONTENT_WIDTH)
             panel.rows[index] = row
         end
         DrawRow(row, data)
+        row:SetPoint("TOPLEFT", panel.list, "TOPLEFT", 0, -listHeight)
+        listHeight = listHeight + row:GetHeight() + 1
         row:Show()
     end
     for index = #rows + 1, #panel.rows do
         panel.rows[index]:Hide()
     end
-    panel.list:SetHeight(math.max(#rows * (ROW_HEIGHT + 1), 1))
+    panel.list:SetHeight(math.max(listHeight, 1))
 
     local isInQueue, block = UpdateStatus()
     local isEnabled = isInQueue or not block
@@ -785,8 +804,7 @@ local function CreatePanel()
     panel.title = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontLarge")
     panel.title:SetText(L["Queues"])
 
-    local contentWidth = PANEL_WIDTH - PADDING * 2
-    local tabWidth = (contentWidth - 8) / #TAB_ORDER
+    local tabWidth = (CONTENT_WIDTH - 8) / #TAB_ORDER
     for index, key in ipairs(TAB_ORDER) do
         local button = addonTable.CreateFlatButton(panel, TABS[key].label, tabWidth)
         button:SetPoint("TOPLEFT", panel, "TOPLEFT", PADDING + (index - 1) * (tabWidth + 4), -44)
@@ -825,21 +843,21 @@ local function CreatePanel()
         panel.roles[index] = button
     end
 
-    panel.scroll = CreateFrame("ScrollFrame", "OakLFGSorterQueueScroll", panel, "UIPanelScrollFrameTemplate")
+    panel.scroll = addonTable.CreateScrollFrame(panel)
     panel.scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", PADDING, -106)
-    panel.scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -PADDING - 20, 92)
+    panel.scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -PADDING, 84)
     panel.list = CreateFrame("Frame", nil, panel.scroll)
-    panel.list:SetSize(contentWidth - 20, 1)
+    panel.list:SetSize(CONTENT_WIDTH, 1)
     panel.scroll:SetScrollChild(panel.list)
 
     panel.status = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    panel.status:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", PADDING, 46)
-    panel.status:SetSize(contentWidth, 40)
+    panel.status:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", PADDING, 40)
+    panel.status:SetSize(CONTENT_WIDTH, 40)
     panel.status:SetTextColor(1, 0.82, 0)
 
-    panel.join = addonTable.CreateFlatButton(panel, FIND_A_GROUP, contentWidth)
+    panel.join = addonTable.CreateFlatButton(panel, FIND_A_GROUP, CONTENT_WIDTH)
     addonTable.SetButtonPrimary(panel.join)
-    panel.join:SetPoint("BOTTOM", panel, "BOTTOM", 0, 18)
+    panel.join:SetPoint("BOTTOM", panel, "BOTTOM", 0, PADDING)
     panel.join:SetScript("OnClick", function()
         local tab = TABS[activeTab]
         if IsQueued(tab.GetMode()) then

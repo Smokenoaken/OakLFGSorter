@@ -111,6 +111,9 @@ During encounters, Mythic+ runs, PvP matches and on restricted maps, Blizzard ca
 ### Sign-up note fallback
 In restricted content, `Search_Signup.lua` can let Blizzard's own dialog handler run and lose Oak's saved note. That is deliberate: the sign-up matters more than the note.
 
+### Texture alpha
+`SetAlpha` and the alpha in `SetVertexColor` are the same value on a texture, so the last call wins. Setting a faint highlight back to `SetAlpha(1)` makes it solid.
+
 ### Retiring functions
 Globals in Blizzard's `Blizzard_Deprecated*` addons, such as `GetSpecialization` or `IsSpellKnown`, only work while a client setting keeps them alive. Use the `C_` versions.
 
@@ -202,7 +205,7 @@ These come from the author's feedback. Treat them as acceptance criteria.
 - Region badges must survive layout changes.
 - **Themes must look different from each other.** Classic mode uses Blizzard's frame art. Modern mode is dark and flat with the night-forest header, in the styles Oak, Dusk, Dark, Amber, Blizzard Brown and Blizzard Gray, plus accent colors. A new modern style is one line in `ThemeStyles`. Oak's wish for the modern look: "just modern with a flash of fantasy", in the direction of EllesmereUI and Polestar. Their art and code are not used.
 - **Oak's window should close only when the user closes it.** Roster, listing and search changes must not hide it. Exception in the code today: when `autoOpenSearch` is off, opening Blizzard's search panel hides Oak (`Search_Integration.lua`).
-- **Side panels** are made with `addonTable.CreateSidePanel` or registered with `RegisterSidePanel`, which handles anchoring, strata and opacity. Open them through `ToggleSidePanel`, so only one shows at a time.
+- **Side panels** are made with `addonTable.CreateSidePanel` or registered with `RegisterSidePanel`, which handles anchoring, strata and opacity. Open them through `ToggleSidePanel`, so only one shows at a time. Use `SIDE_PANEL_PADDING` for the edges, keep panels as narrow as their content, and make scrolling areas with `CreateScrollFrame` so every bar matches the main list.
 - **Never block chat.** Keyboard input passes through except while a key binding is being captured, and is restored afterwards, including when the panel closes.
 - **The Quick Sign Up bar must stay visible in browser mode.** It has disappeared before during footer work. Check it after any footer, sizing or mode change.
 - Headers must line up with their columns. Change only what was asked.

@@ -8,8 +8,8 @@ end
 local L = addonTable.L
 
 local BINDING_COMMAND = "OAKLFGSORTER_TOGGLEBROWSER"
-local COLUMN_WIDTH = 190
-local COLUMN_GAP = 24
+local COLUMN_WIDTH = 176
+local COLUMN_GAP = 14
 
 -- Every setting is described once here. Oak's options panel and its page in
 -- Blizzard's settings both build their controls from these two columns.
@@ -452,8 +452,8 @@ end
 
 local panel = addonTable.CreateSidePanel(L["Options"])
 addonTable.OptionsPanel = panel
-local width, height = addonTable.BuildOptions(panel, 18, -50)
-panel:SetSize(width + 18, height + 10)
+local width, height = addonTable.BuildOptions(panel, addonTable.SIDE_PANEL_PADDING, -48)
+panel:SetSize(width + addonTable.SIDE_PANEL_PADDING, height + 10)
 
 local bindingEvents = CreateFrame("Frame")
 bindingEvents:RegisterEvent("UPDATE_BINDINGS")

@@ -6,8 +6,8 @@ end
 
 local L = addonTable.L
 
-local PANEL_WIDTH = 364
-local PADDING = 18
+local PADDING = addonTable.SIDE_PANEL_PADDING
+local PANEL_WIDTH = 304 + PADDING * 2
 local COLUMNS = 4
 local ROW_HEIGHT = 14
 local GOLD = { 0.96, 0.82, 0.36 }
