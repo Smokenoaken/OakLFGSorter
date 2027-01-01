@@ -383,3 +383,5 @@ L["PvP queues are ready. Press the button again to join."] = "PvP queues are rea
 L["Estimated wait: %s"] = "Estimated wait: %s"
 L["Queues"] = "Queues"
 L["Edit your listing without leaving Oak."] = "Edit your listing without leaving Oak."
+L["LFG Eye Opens Oak"] = "LFG Eye Opens Oak"
+L["Left-click Blizzard's LFG eye to open or close Oak. Right-click still opens its menu, where you can leave a queue."] = "Left-click Blizzard's LFG eye to open or close Oak. Right-click still opens its menu, where you can leave a queue."

@@ -4442,10 +4442,19 @@ local optionsMinimapLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "Sorte
 optionsMinimapLabel:SetPoint("LEFT", optionsMinimapBox, "RIGHT", 8, 0)
 optionsMinimapLabel:SetText(L["Show Minimap Button"])
 
+local eyeOption = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
+addonTable.EyeOption = eyeOption
+eyeOption:SetSize(16, 16)
+eyeOption:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
+eyeOption:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -130)
+eyeOption.label = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
+eyeOption.label:SetPoint("LEFT", eyeOption, "RIGHT", 8, 0)
+eyeOption.label:SetText(L["LFG Eye Opens Oak"])
+
 local optionsPartyKeysBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
 optionsPartyKeysBox:SetSize(16, 16)
 optionsPartyKeysBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-optionsPartyKeysBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -130)
+optionsPartyKeysBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -152)
 local optionsPartyKeysLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
 optionsPartyKeysLabel:SetPoint("LEFT", optionsPartyKeysBox, "RIGHT", 8, 0)
 optionsPartyKeysLabel:SetText(L["Show Party Keys"])
@@ -4453,7 +4462,7 @@ optionsPartyKeysLabel:SetText(L["Show Party Keys"])
 local optionsBrowserTooltipBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
 optionsBrowserTooltipBox:SetSize(16, 16)
 optionsBrowserTooltipBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-optionsBrowserTooltipBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -152)
+optionsBrowserTooltipBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -174)
 local optionsBrowserTooltipLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
 optionsBrowserTooltipLabel:SetPoint("LEFT", optionsBrowserTooltipBox, "RIGHT", 8, 0)
 optionsBrowserTooltipLabel:SetText(L["Tooltip on Cursor"])
@@ -4461,7 +4470,7 @@ optionsBrowserTooltipLabel:SetText(L["Tooltip on Cursor"])
 local optionsKeepGoneBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
 optionsKeepGoneBox:SetSize(16, 16)
 optionsKeepGoneBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-optionsKeepGoneBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -174)
+optionsKeepGoneBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -196)
 local optionsKeepGoneLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
 optionsKeepGoneLabel:SetPoint("LEFT", optionsKeepGoneBox, "RIGHT", 8, 0)
 optionsKeepGoneLabel:SetText(L["Keep Delisted/Cancelled/Filtered"])
@@ -4769,6 +4778,12 @@ function addonTable.SetShowMinimapButton(enabled)
     if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
 end
 
+function addonTable.SetOpenFromEye(enabled)
+    OakLFGSorterDB.openFromEye = enabled == true
+    addonTable.UpdateEyes()
+    addonTable.RefreshOptionsPanel()
+end
+
 function addonTable.SetShowPartyKeys(enabled)
     OakLFGSorterDB.showPartyKeys = enabled == true
     if addonTable.UpdatePartyKeysPanel then addonTable.UpdatePartyKeysPanel() end
@@ -4843,6 +4858,17 @@ optionsMinimapBox:SetScript("OnLeave", function()
     ApplyMinimapToggleVisual(optionsMinimapBox, optionsMinimapLabel, not (OakLFGSorterDB and OakLFGSorterDB.hideMinimapButton == true))
     GameTooltip:Hide()
 end)
+
+addonTable.EyeOption:SetScript("OnClick", function()
+    addonTable.SetOpenFromEye(not OakLFGSorterDB.openFromEye)
+end)
+addonTable.EyeOption:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText(L["LFG Eye Opens Oak"], 1, 1, 1)
+    GameTooltip:AddLine(L["Left-click Blizzard's LFG eye to open or close Oak. Right-click still opens its menu, where you can leave a queue."], 1, 1, 1, true)
+    GameTooltip:Show()
+end)
+addonTable.EyeOption:SetScript("OnLeave", GameTooltip_Hide)
 
 optionsPartyKeysBox:SetScript("OnClick", function()
     addonTable.SetShowPartyKeys(not (OakLFGSorterDB.showPartyKeys == true))
@@ -5133,7 +5159,7 @@ function addonTable.UpdateOptionsRegionLayout()
         end
     end
 
-    local y = -198
+    local y = -220
     SetTopLeft(optionsMythicSideLabel, 15, y)
     SetTopLeft(optionsMythicSideButton, 15, y - 18)
     y = y - 50
@@ -5245,6 +5271,7 @@ local function RefreshOptionsPanel()
     end
     ApplySpecToggleVisual(optionsSpecBox, optionsSpecLabel, OakLFGSorterDB.showSpecIcons == true)
     ApplyMinimapToggleVisual(optionsMinimapBox, optionsMinimapLabel, not (OakLFGSorterDB and OakLFGSorterDB.hideMinimapButton == true))
+    ApplyMinimapToggleVisual(addonTable.EyeOption, addonTable.EyeOption.label, OakLFGSorterDB.openFromEye == true)
     ApplyMinimapToggleVisual(optionsPartyKeysBox, optionsPartyKeysLabel, OakLFGSorterDB.showPartyKeys == true)
     ApplyMinimapToggleVisual(optionsBrowserTooltipBox, optionsBrowserTooltipLabel, OakLFGSorterDB.attachBrowserTooltipToCursor == true)
     do

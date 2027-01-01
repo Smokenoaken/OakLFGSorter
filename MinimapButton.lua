@@ -269,6 +269,52 @@ eventFrame:SetScript("OnEvent", function()
     CreateMinimapButton()
 end)
 
+-- Blizzard's LFG eyes: the micro menu button and the one that shows while you are queued.
+-- A see-through button on top takes only the left click, so Blizzard's own buttons stay
+-- untouched and still get right-clicks and tooltips.
+local eyeCovers = {}
+
+local function CoverEye(eye)
+    local cover = CreateFrame("Button", nil, eye)
+    cover:SetAllPoints()
+    cover:SetFrameLevel(eye:GetFrameLevel() + 20)
+    cover:RegisterForClicks("LeftButtonUp")
+    cover:SetPassThroughButtons("RightButton", "MiddleButton", "Button4", "Button5")
+    cover:SetPropagateMouseMotion(true)
+    cover:SetScript("OnClick", function()
+        if eye:IsEnabled() and not (KeybindFrames_InQuickKeybindMode and KeybindFrames_InQuickKeybindMode()) then
+            ToggleOakBrowser()
+        end
+    end)
+    return cover
+end
+
+function addonTable.UpdateEyes()
+    local isEnabled = OakLFGSorterDB.openFromEye == true
+    if isEnabled and not eyeCovers.ready then
+        -- Passing clicks through can only be set up outside combat.
+        if InCombatLockdown() then
+            return
+        end
+        eyeCovers.ready = true
+        eyeCovers.queue = QueueStatusButton and CoverEye(QueueStatusButton)
+        eyeCovers.menu = LFDMicroButton and CoverEye(LFDMicroButton)
+    end
+    if eyeCovers.menu then
+        eyeCovers.menu:SetShown(isEnabled)
+    end
+    -- In a battleground the queue eye opens the scoreboard. Leave that alone.
+    if eyeCovers.queue then
+        eyeCovers.queue:SetShown(isEnabled and not QueueStatus_InActiveBattlefield() and not IsInLFDBattlefield())
+    end
+end
+
+local eyeFrame = CreateFrame("Frame")
+eyeFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eyeFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eyeFrame:RegisterEvent("UPDATE_BATTLEFIELD_STATUS")
+eyeFrame:SetScript("OnEvent", addonTable.UpdateEyes)
+
 combatQueueFrame = CreateFrame("Frame")
 combatQueueFrame:SetScript("OnEvent", function(self, event)
     if event ~= "PLAYER_REGEN_ENABLED" then

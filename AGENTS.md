@@ -46,7 +46,7 @@ Browser layouts: default (dungeon, delve, questing), custom, raid, arena, RBG.
 | `Listing.lua` | Oak's own form for creating and editing a listing, opened by the footer List button and the top bar Edit button |
 | `Queue.lua` | Dungeon Finder, Raid Finder and PvP queues, and the secure relay for PvP joins |
 | `MythicPlus_Panel.lua` | Mythic+ overview panel: score, dungeons, affixes, vault |
-| `MinimapButton.lua` | Minimap button, open and toggle functions, open-after-combat queue |
+| `MinimapButton.lua` | Minimap button, open and toggle functions, open-after-combat queue, and the option for Blizzard's LFG eyes to toggle Oak |
 | `DataBroker.lua` | LibDataBroker launcher. Does nothing unless another addon supplies the library |
 | `Search_Signup.lua` | Quick Sign Up bar, role sync, persistent sign-up note, application limit and cooldown |
 | `Blizzard_Settings.lua` | Oak's page in Blizzard's AddOns settings |

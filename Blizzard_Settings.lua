@@ -256,6 +256,13 @@ AddCheckbox(
 )
 
 AddCheckbox(
+    L["LFG Eye Opens Oak"],
+    L["Left-click Blizzard's LFG eye to open or close Oak. Right-click still opens its menu, where you can leave a queue."],
+    function() return OakLFGSorterDB.openFromEye == true end,
+    addonTable.SetOpenFromEye
+)
+
+AddCheckbox(
     L["Show Party Keys"],
     L["Show the Party Keys panel while browsing dungeons or listing groups."],
     function() return OakLFGSorterDB.showPartyKeys == true end,
