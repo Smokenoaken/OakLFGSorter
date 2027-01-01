@@ -10,12 +10,6 @@ function addonTable.GetPendingNativeActivityKey(label)
     return text
 end
 
-function addonTable.GetSearchDifficultyOptions(mode)
-    local config = addonTable.SearchConfig or {}
-    local optionsByMode = config.DifficultyOptionsByMode or {}
-    return optionsByMode[mode] or {}
-end
-
 function addonTable.GetSearchQueryLabel(mode)
     if mode == "mythic_plus" then
         return L["Examples: 12-13, <10, 12 pit"], ""
@@ -54,39 +48,33 @@ function addonTable.GetNeedsMyClassLabel()
     return L["No [class]"]
 end
 
+-- The season's dungeons, from the Mythic+ map list. That list can be empty right
+-- after login, so Blizzard's own group finder list stands in for it.
 function addonTable.GetLocalizedSeasonDungeonLabels()
-    local config = addonTable.SearchConfig or {}
-    local currentLocale = GetLocale and GetLocale() or "enUS"
-    local localizedDefaults = config.LocalizedSeasonDungeons and config.LocalizedSeasonDungeons[currentLocale]
-    local fallbackDefaults = config.DefaultSeasonDungeons or {}
-
-    if not (C_ChallengeMode and C_ChallengeMode.GetMapTable and C_ChallengeMode.GetMapUIInfo) then
-        return localizedDefaults or fallbackDefaults
-    end
-
     local labels = {}
     local seen = {}
-    local mapIDs = C_ChallengeMode.GetMapTable()
-    if type(mapIDs) ~= "table" then
-        return localizedDefaults or fallbackDefaults
-    end
-
     local getRaidFilterLabel = addonTable.GetSearchRaidFilterLabel
     local normalizeScoreTargetLabel = addonTable.NormalizeSearchScoreTargetLabel
 
-    for _, mapID in ipairs(mapIDs) do
-        local name = C_ChallengeMode.GetMapUIInfo(mapID)
-        local cleanName = getRaidFilterLabel and getRaidFilterLabel({ fullName = name }) or tostring(name or "")
-        local key = normalizeScoreTargetLabel and normalizeScoreTargetLabel(cleanName) or strlower(cleanName)
-        if cleanName ~= "" and key ~= "" and not seen[key] then
+    local function Add(name)
+        local cleanName = getRaidFilterLabel({ fullName = name })
+        local key = normalizeScoreTargetLabel(cleanName)
+        if key ~= "" and not seen[key] then
             seen[key] = true
-            table.insert(labels, cleanName)
+            labels[#labels + 1] = cleanName
         end
     end
 
-    if #labels > 0 then
-        return labels
+    for _, mapID in ipairs(C_ChallengeMode.GetMapTable() or {}) do
+        Add(C_ChallengeMode.GetMapUIInfo(mapID))
     end
 
-    return localizedDefaults or fallbackDefaults
+    if #labels == 0 then
+        local seasonFilter = bit.bor(Enum.LFGListFilter.CurrentSeason, Enum.LFGListFilter.PvE)
+        for _, groupID in ipairs(C_LFGList.GetAvailableActivityGroups(GROUP_FINDER_CATEGORY_ID_DUNGEONS, seasonFilter) or {}) do
+            Add(C_LFGList.GetActivityGroupInfo(groupID))
+        end
+    end
+
+    return labels
 end

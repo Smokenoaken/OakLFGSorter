@@ -12,3 +12,7 @@ Redesigned Oak with a new modern look: side navigation, header art, flat rows an
 Everyone starts on the new look once after this update
 Rebuilt the options panel, and Blizzard's settings page now shows the same options
 Fixed the window moving when its scale changed, and Reset Position & Scale now moves it back to the center
+New dungeons, delves, raids, boss counts and dungeon teleports are now picked up from the game, without an addon update
+Added Battlegrounds and Custom (PvP) to the group browser
+Fixed the raid boss count, which showed 9 for every Midnight raid
+Replaced functions that Blizzard is retiring

@@ -19,30 +19,17 @@ local PANEL_WIDTH = 226
 local PANEL_PADDING = 8
 local TITLE_HEIGHT = 16
 
-local RIO_DUNGEON_ABBREVIATIONS = {
+-- Short names players use that are not the dungeon's initials.
+local DUNGEON_ABBREVIATIONS = {
     ["seat of the triumvirate"] = "SEAT",
     ["skyreach"] = "SR",
-    ["algeth'ar academy"] = "AA",
-    ["magisters' terrace"] = "MT",
-    ["maisara caverns"] = "MC",
-    ["windrunner spire"] = "WS",
-    ["nexus-point xenas"] = "NPX",
-    ["pit of saron"] = "POS",
 }
 
 local function GetTeleportSpellID(mapID)
     return addonTable.GetDungeonTeleportSpellID and addonTable.GetDungeonTeleportSpellID(mapID) or nil
 end
 
-local function IsTeleportKnown(spellID)
-    if not spellID then
-        return false
-    end
-    if IsSpellKnownOrOverridesKnown then
-        return IsSpellKnownOrOverridesKnown(spellID)
-    end
-    return IsSpellKnown and IsSpellKnown(spellID) or false
-end
+local IsTeleportKnown = addonTable.IsTeleportKnown
 
 local function IsRestrictedCombatInInstance()
     return addonTable.IsRestrictedCombatInInstance and addonTable.IsRestrictedCombatInInstance()
@@ -61,22 +48,39 @@ local function SetProtectedSpellAction(button, spell)
     return false
 end
 
+local UTF8_CHARACTER = "[%z\1-\127\194-\244][\128-\191]*"
+
+-- The initials of the name, or the first four letters of a single word.
+local function AbbreviateDungeonName(name)
+    local initials, words = "", 0
+    for word in name:gmatch("[^%s%-]+") do
+        initials = initials .. word:match(UTF8_CHARACTER)
+        words = words + 1
+    end
+    if words > 1 then
+        return initials:upper()
+    end
+
+    local letters = {}
+    for letter in name:gmatch(UTF8_CHARACTER) do
+        letters[#letters + 1] = letter
+    end
+    return table.concat(letters, "", 1, math.min(4, #letters)):upper()
+end
+
 local function GetDungeonLabel(mapID)
     local name = mapID and C_ChallengeMode and C_ChallengeMode.GetMapUIInfo and C_ChallengeMode.GetMapUIInfo(mapID)
     if not name then
         return "???"
     end
-    local normalized = tostring(name):lower()
-    if RIO_DUNGEON_ABBREVIATIONS[normalized] then
-        return RIO_DUNGEON_ABBREVIATIONS[normalized]
+    local abbreviation = DUNGEON_ABBREVIATIONS[name:lower()]
+    if not abbreviation and _G.QUI_DungeonData and _G.QUI_DungeonData.GetShortName then
+        abbreviation = _G.QUI_DungeonData.GetShortName(mapID)
     end
-    if _G.QUI_DungeonData and _G.QUI_DungeonData.GetShortName then
-        local shortName = _G.QUI_DungeonData.GetShortName(mapID)
-        if shortName and shortName ~= "" then
-            return shortName
-        end
+    if abbreviation and abbreviation ~= "" then
+        return abbreviation
     end
-    return name:sub(1, 4):upper()
+    return AbbreviateDungeonName(name)
 end
 
 local function GetKeyColor(level)

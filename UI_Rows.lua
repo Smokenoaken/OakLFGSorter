@@ -35,6 +35,11 @@ local MODE_CONFIGS = {
     generic = { ratingLabel = L["M+ Rating"], keyLabel = L["Key"] },
 }
 
+local function IsCustomCategorySelected()
+    local key = addonTable.CurrentSearchContext and addonTable.CurrentSearchContext.selectedCategoryKey
+    return key == "CUSTOM" or key == "CUSTOM_PVP"
+end
+
 local function GetListingMode()
     if addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() == "browser" then
         local ctx = addonTable.CurrentSearchContext
@@ -85,7 +90,7 @@ local function IsRatedBattlegroundBrowserMode()
     end
 
     local categoryKey = addonTable.CurrentSearchContext and addonTable.CurrentSearchContext.selectedCategoryKey
-    if categoryKey == "RBG" then
+    if categoryKey == "RBG" or categoryKey == "BATTLEGROUNDS" then
         return true
     elseif categoryKey == "ARENA" then
         return false
@@ -123,8 +128,7 @@ local function GetHeaderTooltipData(sortKey)
             elseif listingMode == "delve" then
                 return L["Delve"], L["Sort by delve name."]
             elseif listingMode == "generic" then
-                local categoryKey = addonTable.CurrentSearchContext and addonTable.CurrentSearchContext.selectedCategoryKey
-                if categoryKey == "CUSTOM" then
+                if IsCustomCategorySelected() then
                     return L["Activity"], L["Sort by activity type."]
                 end
                 return L["Zone"], L["Sort by zone name."]
@@ -209,12 +213,7 @@ addonTable.PersistFrameWidth = function(width)
 end
 
 local function IsCustomCategoryBrowserMode()
-    if not IsBrowserMode() then
-        return false
-    end
-
-    local ctx = addonTable.CurrentSearchContext
-    return ctx and ctx.selectedCategoryKey == "CUSTOM"
+    return IsBrowserMode() and IsCustomCategorySelected()
 end
 
 IsRaidBrowserMode = function()
@@ -1014,41 +1013,19 @@ local COMP_SLOT_SIZE_PVP    = 22
 local COMP_SLOT_ICON_PVP    = 17
 local COMP_SLOT_SPACING_PVP = 26
 
--- Spec name → specID lookup built from all known TWW spec IDs.
--- Used as fallback when GetSearchResultPlayerInfo returns specName but not specID.
--- Some localized spec names are shared across classes (for example Frost),
--- so keep both a class-aware lookup and a unique-name fallback.
-local KNOWN_SPEC_IDS = {
-    62, 63, 64,            -- Mage: Arcane, Fire, Frost
-    65, 66, 70,            -- Paladin: Holy, Protection, Retribution
-    71, 72, 73,            -- Warrior: Arms, Fury, Protection
-    102, 103, 104, 105,    -- Druid: Balance, Feral, Guardian, Restoration
-    250, 251, 252,         -- Death Knight: Blood, Frost, Unholy
-    253, 254, 255,         -- Hunter: Beast Mastery, Marksmanship, Survival
-    256, 257, 258,         -- Priest: Discipline, Holy, Shadow
-    259, 260, 261,         -- Rogue: Assassination, Outlaw, Subtlety
-    262, 263, 264,         -- Shaman: Elemental, Enhancement, Restoration
-    265, 266, 267,         -- Warlock: Affliction, Demonology, Destruction
-    268, 269, 270,         -- Monk: Brewmaster, Windwalker, Mistweaver
-    577, 581, 1480,        -- Demon Hunter: Havoc, Vengeance, Devourer
-    1467, 1468, 1473,      -- Evoker: Devastation, Preservation, Augmentation
-}
+-- Spec name to spec ID, for when GetSearchResultPlayerInfo gives only the name.
+-- Some names are shared across classes (Frost, for example), so keep a lookup
+-- with the class and one for names that are unique.
 local specNameToID = {}
 local specNameClassToID = {}
-if GetSpecializationInfoByID then
-    for _, id in ipairs(KNOWN_SPEC_IDS) do
-        local _, specName, _, _, _, classFile = GetSpecializationInfoByID(id)
+for classID = 1, GetNumClasses() do
+    local _, classFile = GetClassInfo(classID)
+    for index = 1, classFile and C_SpecializationInfo.GetNumSpecializationsForClassID(classID) or 0 do
+        local specID, specName = GetSpecializationInfoForClassID(classID, index)
         if specName and specName ~= "" then
             local specKey = strlower(specName)
-            local classKey = classFile and strlower(classFile)
-            if classKey and classKey ~= "" then
-                specNameClassToID[specKey .. ":" .. classKey] = id
-            end
-            if specNameToID[specKey] == nil then
-                specNameToID[specKey] = id
-            elseif specNameToID[specKey] ~= id then
-                specNameToID[specKey] = false
-            end
+            specNameClassToID[specKey .. ":" .. strlower(classFile)] = specID
+            specNameToID[specKey] = specNameToID[specKey] == nil and specID or false
         end
     end
 end
@@ -1277,8 +1254,7 @@ function addonTable.UpdateHeaderVisuals()
                 header.text:SetText(L["Delve"])
             elseif GetListingMode() == "generic" then
                 -- The selected category is authoritative even before results arrive.
-                local categoryKey = addonTable.CurrentSearchContext and addonTable.CurrentSearchContext.selectedCategoryKey
-                if categoryKey == "CUSTOM" then
+                if IsCustomCategorySelected() then
                     header.text:SetText(L["Activity"])
                 else
                     header.text:SetText(L["Zone"])
@@ -1973,11 +1949,7 @@ local function OpenBlizzardSearchResultContextMenu(searchResultID, owner)
 
             local whisperButton = rootDescription:CreateButton(WHISPER_LEADER or WHISPER or "Whisper Leader", function()
                 if leaderName then
-                    if ChatFrameUtil and ChatFrameUtil.SendTell then
-                        ChatFrameUtil.SendTell(leaderName)
-                    elseif ChatFrame_SendTell then
-                        ChatFrame_SendTell(leaderName)
-                    end
+                    ChatFrameUtil.SendTell(leaderName)
                 end
             end)
             if not leaderName and whisperButton and whisperButton.SetEnabled then
@@ -2016,11 +1988,7 @@ local function OpenBlizzardApplicantMemberContextMenu(applicantID, memberIdx, ow
 
         local whisperButton = rootDescription:CreateButton(WHISPER or "Whisper", function()
             if name then
-                if ChatFrameUtil and ChatFrameUtil.SendTell then
-                    ChatFrameUtil.SendTell(name)
-                elseif ChatFrame_SendTell then
-                    ChatFrame_SendTell(name)
-                end
+                ChatFrameUtil.SendTell(name)
             end
         end)
 
@@ -3397,9 +3365,7 @@ CreateRow = function(index, parentOverride, prevRowOverride)
             if self.searchResult and self.searchResult.isUnavailable then
                 return
             end
-            if addonTable.ApplyToSearchResult then
-                addonTable.ApplyToSearchResult(self.searchResultID)
-            end
+            addonTable.BeginSearchSignup(self.searchResultID)
         elseif self.groupID then
             if addonTable.InviteApplicant then
                 addonTable.InviteApplicant(self.groupID, self.groupNumMembers)
@@ -3504,9 +3470,7 @@ CreateRow = function(index, parentOverride, prevRowOverride)
                 if not CanApplyToSearchResult() then
                     return
                 end
-                if addonTable.ApplyToSearchResult then
-                    addonTable.ApplyToSearchResult(result.id)
-                end
+                addonTable.BeginSearchSignup(result.id)
                 addonTable.UpdateDisplay()
             end
         elseif r.groupID then
@@ -4054,7 +4018,8 @@ PopulateBrowserRow = function(row, result, isAltColor)
     if isPvpMode then
         local bracketText
         if isRbgMode then
-            bracketText = "RBG"
+            local isRated = addonTable.CurrentSearchContext.selectedCategoryKey ~= "BATTLEGROUNDS"
+            bracketText = isRated and "RBG" or result.dungeonName
         else
             bracketText = result.pvpBracket
                 or (result.maxPlayers == 2 and "2v2")

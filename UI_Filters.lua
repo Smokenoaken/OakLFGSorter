@@ -23,7 +23,6 @@ local BrowserFilterState
 local SyncVisibleBrowserActivityButtonStates
 local browserMinRatingBox
 local BROWSER_FILTER_VERSION = 8
-local GetPartyRoleSupply
 local ROLE_REMAINING_KEYS = {
     TANK = "TANK_REMAINING",
     HEALER = "HEALER_REMAINING",
@@ -108,7 +107,7 @@ end
 local function GroupMatchesRoleFilters(group)
     local effectiveRoleFilters = addonTable.RoleFilters
     if addonTable.GetCharacterAutoHideFilledRoles and addonTable.GetCharacterAutoHideFilledRoles() then
-        local partyRoles, _ = GetPartyRoleSupply()
+        local partyRoles, _ = addonTable.GetCurrentPartyRoleCounts()
         local targets = { TANK = 1, HEALER = 1, DAMAGER = 3 }
         local entryInfo = C_LFGList and C_LFGList.GetActiveEntryInfo and C_LFGList.GetActiveEntryInfo()
         local activityID = entryInfo and tonumber(entryInfo.activityID)
@@ -172,45 +171,6 @@ function addonTable.GroupPassesFilters(group)
     end
 
     return true
-end
-
-local function GetPlayerRoleFromUnit(unit)
-    local assignedRole = UnitGroupRolesAssigned(unit)
-    if assignedRole and assignedRole ~= "NONE" then
-        return assignedRole
-    end
-
-    local specIndex = (unit == "player" and GetSpecialization) and GetSpecialization()
-    if unit == "player" and specIndex then
-        local specID = GetSpecializationInfo(specIndex)
-        local role = specID and GetSpecializationRoleByID(specID)
-        if role then
-            return role
-        end
-    end
-
-    return "DAMAGER"
-end
-
-GetPartyRoleSupply = function()
-    local counts = { TANK = 0, HEALER = 0, DAMAGER = 0 }
-    local total = 1
-    local playerRole = GetPlayerRoleFromUnit("player")
-
-    counts[playerRole] = counts[playerRole] + 1
-
-    if IsInGroup() then
-        total = GetNumGroupMembers()
-        for i = 1, total do
-            local unit = IsInRaid() and ("raid" .. i) or ("party" .. i)
-            if UnitExists(unit) and not UnitIsUnit(unit, "player") then
-                local role = GetPlayerRoleFromUnit(unit)
-                counts[role] = (counts[role] or 0) + 1
-            end
-        end
-    end
-
-    return counts, total
 end
 
 function addonTable.GetPartyUtilityCoverage()
@@ -672,7 +632,7 @@ local function ResultMatchesPartyFit(result, runtime)
     local partyRoles = runtime and runtime.partyRoles
     local partySize = runtime and runtime.partySize
     if not partyRoles or not partySize then
-        partyRoles, partySize = GetPartyRoleSupply()
+        partyRoles, partySize = addonTable.GetCurrentPartyRoleCounts()
     end
 
     local roleCounts, memberTotal = GetBrowserFilledRoleCounts(result)
@@ -852,7 +812,7 @@ function addonTable.ResultHasOpenUtilityPathAfterParty(result, runtime, utilityT
     local partyRoles = runtime and runtime.partyRoles
     local partySize = runtime and runtime.partySize
     if not partyRoles or not partySize then
-        partyRoles, partySize = GetPartyRoleSupply()
+        partyRoles, partySize = addonTable.GetCurrentPartyRoleCounts()
     end
 
     local maxPlayers = tonumber(result.maxPlayers)
@@ -1053,12 +1013,12 @@ function addonTable.BuildBrowserRuntimeFilters()
     end
 
     if filters.partyFit then
-        runtime.partyRoles, runtime.partySize = GetPartyRoleSupply()
+        runtime.partyRoles, runtime.partySize = addonTable.GetCurrentPartyRoleCounts()
     end
 
     if filters.partyFit or filters.lustMatch or filters.needsLust or filters.needsBrez or filters.hasLust or filters.hasBrez then
         if not runtime.partyRoles or not runtime.partySize then
-            runtime.partyRoles, runtime.partySize = GetPartyRoleSupply()
+            runtime.partyRoles, runtime.partySize = addonTable.GetCurrentPartyRoleCounts()
         end
         runtime.partyHasLust, runtime.partyHasBrez = addonTable.GetPartyUtilityCoverage()
     end
@@ -2956,20 +2916,6 @@ local function RestoreBrowserNativeSearchBox()
     browserNativeSearchOriginalState = nil
 end
 
-local function BrowserKnowsSpell(spellID)
-    local numericSpellID = tonumber(spellID)
-    if not numericSpellID then
-        return false
-    end
-    if IsSpellKnownOrOverridesKnown then
-        return IsSpellKnownOrOverridesKnown(numericSpellID)
-    end
-    if IsPlayerSpell and IsPlayerSpell(numericSpellID) then
-        return true
-    end
-    return IsSpellKnown and IsSpellKnown(numericSpellID) or false
-end
-
 local function IsRestrictedCombatInInstance()
     return addonTable.IsRestrictedCombatInInstance and addonTable.IsRestrictedCombatInInstance()
 end
@@ -3396,7 +3342,7 @@ local function UpdateBrowserActivityButtons(startY)
                         if addonTable.AddRestrictedCombatTooltipLine then
                             addonTable.AddRestrictedCombatTooltipLine(GameTooltip, "Dungeon teleports")
                         end
-                    elseif spellID and BrowserKnowsSpell(spellID) then
+                    elseif spellID and addonTable.IsTeleportKnown(spellID) then
                         GameTooltip:AddLine(L["Click to teleport"], 0.5, 1, 0.5)
                     elseif spellID then
                         GameTooltip:AddLine(L["Teleport spell detected; click to try"], 1, 0.82, 0.30)

@@ -489,7 +489,9 @@ function addonTable.SetFontSize(sizeValue)
     if addonTable.UpdateDisplay then addonTable.UpdateDisplay() end
 end
 
-local DUNGEON_TELEPORT_FALLBACKS = {
+-- Teleports known by ID. A dungeon that is missing here is looked up in the
+-- player's own spellbook, so a new season works without an update.
+local DUNGEON_TELEPORTS = {
     [658] = 1254555,   -- Pit of Saron
     [1209] = 159898,   -- Skyreach
     [1753] = 1254551,  -- Seat of the Triumvirate
@@ -499,6 +501,47 @@ local DUNGEON_TELEPORT_FALLBACKS = {
     [2874] = 1254559,  -- Maisara Caverns
     [2915] = 1254563,  -- Nexus-Point Xenas
 }
+
+function addonTable.IsTeleportKnown(spellID)
+    spellID = tonumber(spellID)
+    return spellID ~= nil and C_SpellBook.IsSpellInSpellBook(spellID)
+end
+
+-- Dungeon teleports sit in the spellbook's flyouts, and each one names its
+-- dungeon in its description.
+local function FindTeleportInSpellbook(dungeonName)
+    dungeonName = strlower(dungeonName)
+    for line = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+        local lineInfo = C_SpellBook.GetSpellBookSkillLineInfo(line)
+        local first = lineInfo and lineInfo.itemIndexOffset or 0
+        for slot = first + 1, first + (lineInfo and lineInfo.numSpellBookItems or 0) do
+            local itemType, flyoutID = C_SpellBook.GetSpellBookItemType(slot, Enum.SpellBookSpellBank.Player)
+            local flyout = itemType == Enum.SpellBookItemType.Flyout and C_Flyout.GetFlyoutInfo(flyoutID)
+            for index = 1, flyout and flyout.numSlots or 0 do
+                local spell = C_Flyout.GetFlyoutSlotInfo(flyoutID, index)
+                local description = spell and spell.isKnown and C_Spell.GetSpellDescription(spell.spellID)
+                if description and strlower(description):find(dungeonName, 1, true) then
+                    return spell.spellID
+                end
+            end
+        end
+    end
+end
+
+-- A miss is tried again later: the player may not know the spell yet, or the
+-- game may still be loading its description.
+local TELEPORT_RETRY_SECONDS = 30
+local nextTeleportSearch = {}
+
+local function GetSpellbookTeleport(challengeInfo)
+    local mapID = challengeInfo.instanceMapID
+    if InCombatLockdown() or GetTime() < (nextTeleportSearch[mapID] or 0) then
+        return nil
+    end
+    nextTeleportSearch[mapID] = GetTime() + TELEPORT_RETRY_SECONDS
+    DUNGEON_TELEPORTS[mapID] = FindTeleportInSpellbook(challengeInfo.name)
+    return DUNGEON_TELEPORTS[mapID]
+end
 
 function addonTable.GetChallengeMapInfo(mapID)
     local numericMapID = tonumber(mapID)
@@ -551,13 +594,13 @@ function addonTable.GetDungeonTeleportSpellID(mapID)
     end
 
     for _, lookupID in ipairs(lookupIDs) do
-        local spellID = DUNGEON_TELEPORT_FALLBACKS[lookupID]
+        local spellID = DUNGEON_TELEPORTS[lookupID]
         if spellID then
             return spellID
         end
     end
 
-    return nil
+    return challengeInfo and GetSpellbookTeleport(challengeInfo) or nil
 end
 
 function addonTable.GetWindowOpacity()
@@ -709,31 +752,23 @@ local ROLE_REMAINING_KEYS = {
     DAMAGER = "DAMAGER_REMAINING",
 }
 
-local function GetAssignedRoleForUnit(unit)
-    local assignedRole = UnitGroupRolesAssigned(unit)
-    if assignedRole and assignedRole ~= "NONE" then
-        return assignedRole
+-- The role the player has in the group, or else the one of their specialization.
+function addonTable.GetUnitRole(unit)
+    local role = UnitGroupRolesAssigned(unit)
+    if role and role ~= "NONE" then
+        return role
     end
 
-    if unit == "player" and GetSpecialization and GetSpecializationInfo and GetSpecializationRoleByID then
-        local specIndex = GetSpecialization()
-        if specIndex then
-            local specID = GetSpecializationInfo(specIndex)
-            local specRole = specID and GetSpecializationRoleByID(specID)
-            if specRole then
-                return specRole
-            end
-        end
-    end
-
-    return "DAMAGER"
+    local specIndex = unit == "player" and C_SpecializationInfo.GetSpecialization()
+    local specID = specIndex and C_SpecializationInfo.GetSpecializationInfo(specIndex)
+    return specID and GetSpecializationRoleByID(specID) or "DAMAGER"
 end
 
 function addonTable.GetCurrentPartyRoleCounts()
     local counts = { TANK = 0, HEALER = 0, DAMAGER = 0 }
     local total = 1
 
-    local playerRole = GetAssignedRoleForUnit("player")
+    local playerRole = addonTable.GetUnitRole("player")
     counts[playerRole] = (counts[playerRole] or 0) + 1
 
     if IsInGroup() then
@@ -741,7 +776,7 @@ function addonTable.GetCurrentPartyRoleCounts()
         for i = 1, total do
             local unit = IsInRaid() and ("raid" .. i) or ("party" .. i)
             if UnitExists(unit) and not UnitIsUnit(unit, "player") then
-                local role = GetAssignedRoleForUnit(unit)
+                local role = addonTable.GetUnitRole(unit)
                 counts[role] = (counts[role] or 0) + 1
             end
         end
@@ -1277,15 +1312,11 @@ local CLASSIC_BLIZZARD_THEME = {
     border = { 0.11, 0.085, 0.05, 1.0 },
     rowA = { 0.16, 0.16, 0.16, 0.92 },
     rowB = { 0.11, 0.11, 0.11, 0.92 },
-    stickyPanel = { 0.24, 0.22, 0.19, 0.96 },
-    contextBar = { 0.245, 0.225, 0.195, 0.93 },
     quickSignupBar = { 0.255, 0.235, 0.205, 0.97 },
     sliderTrack = { 0.12, 0.105, 0.09, 1.0 },
     buttonInactive = { 0.255, 0.235, 0.205, 1.0 },
     toggleOffFill = { 0.18, 0.16, 0.14, 0.97 },
-    titleBar = { 0.255, 0.235, 0.205, 1.0 },
     dropdownHover = { 1.0, 0.93, 0.68, 0.07 },
-    stickyAccent = { 0.96, 0.93, 0.86, 1.0 },
     titleTint = { 0.96, 0.93, 0.84, 1.0 },
     toggleActiveFill = { 0.36, 0.29, 0.13, 0.98 },
     toggleActiveBorder = { 0.58, 0.48, 0.20, 1.0 },
@@ -1320,15 +1351,11 @@ local function BuildModernStyle(bg, raised, line, art)
         border = Mix(line, line, 0),
         rowA = Mix(bg, raised, 0.20),
         rowB = Mix(bg, raised, 0.62),
-        stickyPanel = Mix(bg, raised, 0.8),
-        contextBar = Mix(bg, raised, 0.6),
         quickSignupBar = Mix(bg, raised, 0.6),
         sliderTrack = sunken,
         buttonInactive = Mix(raised, raised, 0),
         toggleOffFill = sunken,
-        titleBar = Mix(bg, raised, 0.4),
         dropdownHover = { 1, 1, 1, 0.07 },
-        stickyAccent = { 1, 1, 1, 0.9 },
         titleTint = { 1, 1, 1, 1 },
         toggleActiveFill = Mix(raised, white, 0.06),
         toggleActiveBorder = Mix(line, white, 0.35),
@@ -1366,15 +1393,11 @@ addonTable.ThemeStyles = {
         border = { 0.08, 0.065, 0.04, 1.0 },
         rowA = { 0.255, 0.245, 0.232, 0.46 },
         rowB = { 0.175, 0.165, 0.154, 0.24 },
-        stickyPanel = { 0.205, 0.198, 0.186, 0.95 },
-        contextBar = { 0.20, 0.193, 0.182, 0.89 },
         quickSignupBar = { 0.29, 0.277, 0.255, 0.97 },
         sliderTrack = { 0.115, 0.108, 0.098, 1.0 },
         buttonInactive = { 0.29, 0.277, 0.255, 1.0 },
         toggleOffFill = { 0.165, 0.157, 0.147, 0.97 },
-        titleBar = { 0.255, 0.243, 0.224, 1.0 },
         dropdownHover = { 1.0, 0.93, 0.68, 0.10 },
-        stickyAccent = { 0.96, 0.93, 0.86, 1.0 },
         titleTint = { 0.96, 0.93, 0.84, 1.0 },
         toggleActiveFill = { 0.36, 0.29, 0.18, 0.98 },
         toggleActiveBorder = { 0.74, 0.60, 0.34, 1.0 },
@@ -1606,14 +1629,10 @@ local THEME_COLOR_FIELDS = {
     OAK_COLOR_BORDER = "border",
     ROW_COLOR_A = "rowA",
     ROW_COLOR_B = "rowB",
-    OAK_COLOR_STICKY = "stickyPanel",
-    OAK_COLOR_CONTEXT = "contextBar",
     OAK_COLOR_QUICKSIGNUP = "quickSignupBar",
     OAK_COLOR_SLIDER_TRACK = "sliderTrack",
     OAK_COLOR_TOGGLE_OFF = "toggleOffFill",
-    OAK_COLOR_TITLEBAR = "titleBar",
     OAK_COLOR_DROPDOWN_HOVER = "dropdownHover",
-    OAK_COLOR_STICKY_ACCENT = "stickyAccent",
     OAK_COLOR_TITLE_TINT = "titleTint",
     OAK_COLOR_BUTTON_INACTIVE = "buttonInactive",
     OAK_COLOR_TOGGLE_ACTIVE = "toggleActiveFill",

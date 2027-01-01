@@ -10,15 +10,7 @@ local function GetTeleportSpellID(mapID)
     return addonTable.GetDungeonTeleportSpellID and addonTable.GetDungeonTeleportSpellID(mapID) or nil
 end
 
-local function IsTeleportKnown(spellID)
-    if not spellID then
-        return false
-    end
-    if IsSpellKnownOrOverridesKnown then
-        return IsSpellKnownOrOverridesKnown(spellID)
-    end
-    return IsSpellKnown and IsSpellKnown(spellID) or false
-end
+local IsTeleportKnown = addonTable.IsTeleportKnown
 
 local function IsRestrictedCombatInInstance()
     return addonTable.IsRestrictedCombatInInstance and addonTable.IsRestrictedCombatInInstance()

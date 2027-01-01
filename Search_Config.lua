@@ -1,130 +1,62 @@
 local _, addonTable = ...
-local L = addonTable.L
 
-addonTable.SearchConfig = addonTable.SearchConfig or {}
+local DELVE_CATEGORY_ID = 121
 
-addonTable.SearchConfig.DefaultSeasonDungeons = {
-    "Maisara Caverns", "Nexus-Point Xenas", "Magisters' Terrace",
-    "Windrunner Spire", "Algeth'ar Academy", "Seat of the Triumvirate",
-    "Skyreach", "Pit of Saron",
-}
-
-addonTable.SearchConfig.LocalizedSeasonDungeons = addonTable.SearchConfig.LocalizedSeasonDungeons or {
-    ruRU = {
-        "Пещеры Майсары", "Узел Нексуса Зенас", "Терраса Магистров",
-        "Шпиль Ветрокрылых", "Академия Алгет'ар", "Престол Триумвирата",
-        "Небесный Путь", "Яма Сарона",
-    },
-    koKR = {
-        "마이사라 동굴", "공결탑 제나스", "마법학자의 정원",
-        "윈드러너 첨탑", "알게타르 대학", "삼두정의 권좌",
-        "하늘탑", "사론의 구덩이",
-    },
-}
-
-local defaultSeasonDelves_enUS = {
-    "Parhelion Plaza",
-    "The Shadow Enclave",
-    "Atal'Aman",
-    "Collegiate Calamity",
-    "The Darkway",
-    "Twilight Crypts",
-    "The Gulf of Memory",
-    "The Grudge Pit",
-    "Shadowguard Point",
-    "Sunkiller Sanctum",
-    "Torment's Rise",
-    "Gnarldor Isle",
-    "The Ring of Glory",
-}
-
-local localizedSeasonDelves = {
-    koKR = {
-        "무리해 광장",
-        "어둠의 은거처",
-        "아탈아만",
-        "대학 대소동",
-        "어둠길",
-        "황혼의 납골당",
-        "기억의 만",
-        "응어리의 구덩이",
-        "어둠수호병 지점",
-        "태양학살자 성소",
-        "고통의 오름길",
-    },
-}
-
-local currentLocale = GetLocale and GetLocale() or "enUS"
-addonTable.SearchConfig.DefaultSeasonDelves = localizedSeasonDelves[currentLocale] or defaultSeasonDelves_enUS
-
-addonTable.SearchConfig.DelveZoneMapIDs = {
-    2393,
-    2395,
-    2405,
-    2413,
-    2437,
-    2443,
-    2424,
-    2512, -- The Coiled Isle: Gnarldor Isle and The Ring of Glory
-}
-
-addonTable.SearchConfig.DelveLabelLookup = addonTable.SearchConfig.DelveLabelLookup or {}
-wipe(addonTable.SearchConfig.DelveLabelLookup)
-
-local function AddDelveLabelToLookup(delveName)
-    if type(delveName) ~= "string" or delveName == "" then
-        return
+-- The expansion's delves, from Blizzard's group finder.
+function addonTable.GetSeasonDelveLabels()
+    local labels, seen = {}, {}
+    local activities = C_LFGList.GetAvailableActivities(DELVE_CATEGORY_ID, nil, Enum.LFGListFilter.CurrentExpansion)
+    if not activities or #activities == 0 then
+        activities = C_LFGList.GetAvailableActivities(DELVE_CATEGORY_ID) or {}
     end
-
-    local normalizer = addonTable.GetPendingNativeActivityKey
-    local key = normalizer and normalizer(delveName) or strlower(delveName)
-    if key and key ~= "" then
-        addonTable.SearchConfig.DelveLabelLookup[key] = true
+    for _, activityID in ipairs(activities) do
+        local info = C_LFGList.GetActivityInfoTable(activityID)
+        local label = info and strtrim((info.fullName:gsub("%s*%b()", ""))) or ""
+        if label ~= "" and not seen[label] then
+            seen[label] = true
+            labels[#labels + 1] = label
+        end
     end
-
-    addonTable.SearchConfig.DelveLabelLookup[strlower(delveName)] = true
+    table.sort(labels)
+    return labels
 end
 
-for _, delveName in ipairs(addonTable.SearchConfig.DefaultSeasonDelves or {}) do
-    AddDelveLabelToLookup(delveName)
-end
+-- Midnight's delve zones, plus any other zone on the world map that has delves.
+-- The map is checked once, because it asks the game about each zone.
+local COSMIC_MAP_ID = 946
+local delveZoneMapIDs = { 2393, 2395, 2405, 2413, 2424, 2437, 2443, 2512 }
+local worldMapChecked = false
 
-local localizedDelves = addonTable.SearchConfig.GetSeasonDelves and addonTable.SearchConfig.GetSeasonDelves() or {}
-for _, delveName in ipairs(localizedDelves) do
-    AddDelveLabelToLookup(delveName)
+local function GetDelveZoneMapIDs()
+    if not worldMapChecked then
+        worldMapChecked = true
+        local known = tInvert(delveZoneMapIDs)
+        for _, map in ipairs(C_Map.GetMapChildrenInfo(COSMIC_MAP_ID, Enum.UIMapType.Zone, true) or {}) do
+            if not known[map.mapID] and #(C_AreaPoiInfo.GetDelvesForMap(map.mapID) or {}) > 0 then
+                delveZoneMapIDs[#delveZoneMapIDs + 1] = map.mapID
+            end
+        end
+    end
+    return delveZoneMapIDs
 end
 
 local function NormalizeDelveLabel(label)
-    local keyBuilder = addonTable.GetPendingNativeActivityKey
-    if keyBuilder then
-        return keyBuilder(label)
-    end
-
-    local text = strlower(tostring(label or ""))
-    text = text:gsub("%s*%b()", "")
-    text = text:gsub("[%(%)%[%]%-_:;,%.%!%?]", " ")
-    text = text:gsub("%s+", " ")
-    return text:gsub("^%s+", ""):gsub("%s+$", "")
+    return addonTable.GetPendingNativeActivityKey(label)
 end
 
-function addonTable.GetCurrentBountifulDelveLookup()
-    local lookup = addonTable.SearchConfig.CurrentBountifulDelveLookup
-    if type(lookup) ~= "table" then
-        lookup = {}
-        addonTable.SearchConfig.CurrentBountifulDelveLookup = lookup
-    end
-    return lookup
-end
+local bountifulDelves = {}
+local bountifulDelvesChecked = false
 
 function addonTable.RefreshCurrentBountifulDelves()
-    local lookup = addonTable.GetCurrentBountifulDelveLookup()
+    bountifulDelvesChecked = true
+    local lookup = bountifulDelves
     local nextLookup = {}
 
     if not (C_AreaPoiInfo and C_AreaPoiInfo.GetDelvesForMap and C_AreaPoiInfo.GetAreaPOIInfo) then
-        return false, lookup
+        return false
     end
 
-    for _, mapID in ipairs(addonTable.SearchConfig.DelveZoneMapIDs or {}) do
+    for _, mapID in ipairs(GetDelveZoneMapIDs()) do
         local delvePoiIDs = C_AreaPoiInfo.GetDelvesForMap(mapID)
         if type(delvePoiIDs) == "table" then
             for _, poiID in ipairs(delvePoiIDs) do
@@ -162,7 +94,7 @@ function addonTable.RefreshCurrentBountifulDelves()
         end
     end
 
-    return changed, lookup
+    return changed
 end
 
 function addonTable.IsCurrentBountifulDelve(label)
@@ -171,31 +103,9 @@ function addonTable.IsCurrentBountifulDelve(label)
         return false
     end
 
-    local lookup = addonTable.GetCurrentBountifulDelveLookup()
-    if next(lookup) == nil then
-        local _, refreshedLookup = addonTable.RefreshCurrentBountifulDelves()
-        lookup = refreshedLookup or lookup
+    if not bountifulDelvesChecked then
+        addonTable.RefreshCurrentBountifulDelves()
     end
 
-    return lookup[normalized] == true
+    return bountifulDelves[normalized] == true
 end
-
-addonTable.SearchConfig.FiveManDifficultyOptions = {
-    { value = "ANY", label = L["Any Difficulty"] },
-    { value = "NORMAL", label = L["Normal"] },
-    { value = "HEROIC", label = L["Heroic"] },
-    { value = "MYTHIC", label = L["Mythic"] },
-    { value = "MYTHIC_PLUS", label = L["Mythic+"] },
-}
-
-addonTable.SearchConfig.DifficultyOptionsByMode = {
-    mythic_plus = addonTable.SearchConfig.FiveManDifficultyOptions,
-    dungeon = addonTable.SearchConfig.FiveManDifficultyOptions,
-    raid = {
-        { value = "ANY", label = L["Any Difficulty"] },
-        { value = "NORMAL", label = L["Normal"] },
-        { value = "HEROIC", label = L["Heroic"] },
-        { value = "MYTHIC", label = L["Mythic"] },
-    },
-}
-addonTable.SearchConfig.DifficultyOptionsByMode.legacy_raid = addonTable.SearchConfig.DifficultyOptionsByMode.raid

@@ -82,6 +82,7 @@ local LISTING_CATEGORY_ID = {
     RAID = 3,
     ARENA = 4,
     CUSTOM = 6,
+    BATTLEGROUND = 8,
     RATED_BATTLEGROUND = 9,
     CLASSIC_RAID = 114,
     DELVES = 121,
@@ -92,25 +93,8 @@ local function GetListingMode(activityInfo)
         return "generic"
     end
 
-    local delveLookup = {
-        ["atal'aman"] = true,
-        ["collegiate calamity"] = true,
-        ["gnarldor isle"] = true,
-        ["parhelion plaza"] = true,
-        ["shadowguard point"] = true,
-        ["sunkiller sanctum"] = true,
-        ["the darkway"] = true,
-        ["the grudge pit"] = true,
-        ["the gulf of memory"] = true,
-        ["the ring of glory"] = true,
-        ["the shadow enclave"] = true,
-        ["torment's rise"] = true,
-        ["twilight crypts"] = true,
-    }
     local fullName = strlower(activityInfo.fullName or "")
     local shortName = strlower(activityInfo.shortName or "")
-    local cleanFullName = strlower(tostring(activityInfo.fullName or ""):gsub("%s*%(.+%)", ""))
-    local cleanShortName = strlower(tostring(activityInfo.shortName or ""):gsub("%s*%(.+%)", ""))
     local activityText = fullName .. " " .. shortName
     local maxPlayers = tonumber(activityInfo.maxNumPlayers or activityInfo.maxPlayers) or 0
     local categoryID = tonumber(activityInfo.categoryID or activityInfo.groupFinderCategoryID or activityInfo.category) or 0
@@ -131,7 +115,7 @@ local function GetListingMode(activityInfo)
         return "open_world"
     elseif activityText:find("legacy", 1, true) and activityText:find("raid", 1, true) then
         return "legacy_raid"
-    elseif activityText:find("delve", 1, true) or delveLookup[cleanFullName] or delveLookup[cleanShortName] then
+    elseif activityText:find("delve", 1, true) then
         return "delve"
     elseif activityText:find("world", 1, true) or activityText:find("outdoor", 1, true) then
         return "open_world"
@@ -199,6 +183,8 @@ addonTable.BrowserCategoryOptions = {
     { id = "__PVP_SEPARATOR__", label = L["PvP"], separator = true },
     { id = "RBG", label = L["RBG"], categoryID = CATEGORY_ID.RATED_BATTLEGROUND, filters = 0, preferredFilters = Enum and Enum.LFGListFilter and Enum.LFGListFilter.PvP or 0, mode = "rated_pvp" },
     { id = "ARENA", label = L["Arena"], categoryID = CATEGORY_ID.ARENA, filters = 0, preferredFilters = Enum and Enum.LFGListFilter and Enum.LFGListFilter.PvP or 0, mode = "pvp" },
+    { id = "BATTLEGROUNDS", label = L["Battlegrounds"], categoryID = CATEGORY_ID.BATTLEGROUND, filters = 0, preferredFilters = Enum.LFGListFilter.PvP, mode = "pvp" },
+    { id = "CUSTOM_PVP", label = L["Custom (PvP)"], categoryID = CATEGORY_ID.CUSTOM, filters = 0, preferredFilters = Enum.LFGListFilter.PvP, mode = "generic" },
 }
 
 function addonTable.GetBrowserCategoryConfig(categoryKey)
@@ -247,8 +233,10 @@ local function GetBrowserCategoryConfigForSelection(selection)
         end
     end
 
-    for _, option in ipairs(addonTable.BrowserCategoryOptions or {}) do
-        if not option.separator and tonumber(option.categoryID) == categoryID then
+    -- Custom exists on both sides, so the PvP one needs the PvP filter to match.
+    local isPvp = bit.band(tonumber(selection.preferredFilters) or 0, Enum.LFGListFilter.PvP) ~= 0
+    for _, option in ipairs(addonTable.BrowserCategoryOptions) do
+        if option.categoryID == categoryID and (option.id ~= "CUSTOM" or not isPvp) then
             return option
         end
     end
@@ -1205,15 +1193,23 @@ local function ParseRaidProgressText(...)
     return 0, 0
 end
 
-local KNOWN_RAID_BOSS_COUNTS = {
-    ["march on quel'danas"] = 9,
-    ["the dreamrift"] = 9,
-    ["the voidspire"] = 9,
-}
+-- Boss counts come from the Adventure Guide, so new raids need no update.
+local raidBossCounts = {}
 
-local function GetKnownRaidBossCount(raidName)
-    local key = strlower(tostring(raidName or ""))
-    return KNOWN_RAID_BOSS_COUNTS[key] or 0
+local function GetRaidBossCount(mapID)
+    mapID = tonumber(mapID) or 0
+    if mapID == 0 then
+        return 0
+    end
+    if not raidBossCounts[mapID] then
+        local instanceID = C_EncounterJournal.GetInstanceForGameMap(mapID)
+        local count = 0
+        while instanceID and EJ_GetEncounterInfoByIndex(count + 1, instanceID) do
+            count = count + 1
+        end
+        raidBossCounts[mapID] = count
+    end
+    return raidBossCounts[mapID]
 end
 
 local function GetRaidListingInfo(searchResultID, resultInfo, activityInfo)
@@ -1234,7 +1230,7 @@ local function GetRaidListingInfo(searchResultID, resultInfo, activityInfo)
     )
 
     local bossesKilled = math.max(defeatedCount or 0, parsedKilled or 0)
-    local bossCount = math.max(parsedTotal or 0, GetKnownRaidBossCount(raidName))
+    local bossCount = math.max(parsedTotal or 0, GetRaidBossCount(activityInfo.mapID))
     local progressText = "--"
 
     if bossCount > 0 then
@@ -1520,7 +1516,13 @@ local function FetchSearchResultData()
                     applicationStatus = "applied"
                 end
                 local ratingValue = tonumber(resultInfo.leaderOverallDungeonScore) or 0
-                local mainRatingValue = 0
+                -- Raider.IO's data does not change while playing, so a refresh
+                -- keeps what it already looked up for the same leader and activity.
+                local sameLeader = previousResult
+                    and previousResult.leaderName ~= ""
+                    and previousResult.leaderName == resultInfo.leaderName
+                    and previousResult.activityID == activityID
+                local mainRatingValue = sameLeader and previousResult.mainRating or 0
                 local pvpRating = 0
                 local pvpBracket = nil
                 local raidListing = nil
@@ -1549,6 +1551,7 @@ local function FetchSearchResultData()
                 if (listingMode ~= "rated_pvp" and listingMode ~= "pvp"
                     and listingMode ~= "raid" and listingMode ~= "legacy_raid")
                     and resultInfo.leaderName
+                    and not sameLeader
                     and RaiderIO
                     and RaiderIO.GetProfile
                 then
@@ -1569,13 +1572,10 @@ local function FetchSearchResultData()
                     end
                 end
 
-                -- For raid mode: fetch RIO profile to compute raidProgress (used for sorting + display).
-                -- For M+/dungeon (the common high-volume case): profile is NOT fetched here;
-                -- it is loaded lazily at tooltip time only, avoiding per-result RIO allocations.
-                local raidProgress = nil
+                local raidProgress = sameLeader and previousResult.raidProgress or nil
                 if listingMode == "raid" or listingMode == "legacy_raid" then
                     raidListing = GetRaidListingInfo(searchResultID, resultInfo, activityInfo)
-                    if resultInfo.leaderName and RaiderIO and RaiderIO.GetProfile then
+                    if resultInfo.leaderName and not sameLeader and RaiderIO and RaiderIO.GetProfile then
                         local charName, charRealm = strsplit("-", resultInfo.leaderName)
                         if not charRealm or charRealm == "" then
                             charRealm = GetNormalizedRealmName() or ""
@@ -2152,12 +2152,14 @@ function addonTable.GetAvailableBrowserActivities()
             return (a.label or "") < (b.label or "")
         end)
 
-        addonTable._availableBrowserActivitiesCache = { key = cacheKey, entries = activityEntries }
+        -- Right after login the game may not know the season yet. Ask again then.
+        if #activityEntries > 0 then
+            addonTable._availableBrowserActivitiesCache = { key = cacheKey, entries = activityEntries }
+        end
         return activityEntries
     end
 
     if mode == "delve" then
-        local configuredDelves = addonTable.SearchConfig and addonTable.SearchConfig.DefaultSeasonDelves or {}
         local resultInfoByLabel = {}
         local resultDelves = {}
 
@@ -2177,7 +2179,7 @@ function addonTable.GetAvailableBrowserActivities()
             end
         end
 
-        for _, label in ipairs(configuredDelves) do
+        for _, label in ipairs(addonTable.GetSeasonDelveLabels()) do
             local filterKeyBuilder = addonTable.GetPendingNativeActivityKey
             local filterKey = filterKeyBuilder and filterKeyBuilder(label) or NormalizeSearchScoreTargetLabel(label)
             if filterKey ~= "" and not seen[filterKey] then
@@ -2194,9 +2196,7 @@ function addonTable.GetAvailableBrowserActivities()
             end
         end
 
-        -- Blizzard occasionally adds Delves between addon releases. Merge any
-        -- live result not present in the configured season list so it is always
-        -- filterable immediately (for example, Venomfall Deeps).
+        -- Add any delve that people are listing but that is not in the list above.
         for _, resultDelve in ipairs(resultDelves) do
             local label = resultDelve.label or ""
             local filterKeyBuilder = addonTable.GetPendingNativeActivityKey
@@ -2596,58 +2596,6 @@ function addonTable.OpenGroupFinderForOak()
 
     if addonTable.SetBrowserCategory then
         addonTable.SetBrowserCategory((addonTable.GetCharacterBrowserCategoryKey and addonTable.GetCharacterBrowserCategoryKey()) or "DUNGEONS")
-    end
-end
-
-function addonTable.ApplyToSearchResult(searchResultID)
-    if addonTable.BeginSearchSignup then
-        addonTable.BeginSearchSignup(searchResultID)
-        return
-    end
-
-    if not (C_LFGList and C_LFGList.ApplyToGroup and searchResultID) then
-        return
-    end
-
-    local role = "DAMAGER"
-    if UnitGroupRolesAssigned then
-        local assignedRole = UnitGroupRolesAssigned("player")
-        if assignedRole and assignedRole ~= "NONE" then
-            role = assignedRole
-        end
-    end
-
-    if role == "DAMAGER" and GetSpecialization then
-        local specIndex = GetSpecialization()
-        if specIndex then
-            local specID = GetSpecializationInfo(specIndex)
-            local specRole = specID and GetSpecializationRoleByID(specID)
-            if specRole and specRole ~= "NONE" then
-                role = specRole
-            end
-        end
-    end
-
-    local tank = role == "TANK"
-    local healer = role == "HEALER"
-    local damage = not tank and not healer
-
-    local success = pcall(C_LFGList.ApplyToGroup, searchResultID, tank, healer, damage)
-    if success then
-        addonTable.SearchApplications[searchResultID] = "applied"
-        for _, result in ipairs(addonTable.SearchResults or {}) do
-            if result.id == searchResultID then
-                if addonTable.ClearDeclinedSearchResultMemory then
-                    addonTable.ClearDeclinedSearchResultMemory(result)
-                end
-                result.applicationStatus = "applied"
-                result.hasSelf = true
-                result.isDeclined = false
-                result._oakStickyUntilRefresh = true
-                result._oakShowDeclinedUntilRefresh = nil
-                break
-            end
-        end
     end
 end
 

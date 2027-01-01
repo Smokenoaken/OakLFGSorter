@@ -187,26 +187,6 @@ local function GetPlayerQuickSignupCapabilities()
     return SEARCH_ROLE_CAPABILITIES[classToken or ""] or { DAMAGER = true }
 end
 
-local function GetPreferredPlayerRole()
-    local role = UnitGroupRolesAssigned and UnitGroupRolesAssigned("player") or nil
-    if role and role ~= "NONE" and role ~= "" then
-        return role
-    end
-
-    if GetSpecialization and GetSpecializationInfo and GetSpecializationRoleByID then
-        local specIndex = GetSpecialization()
-        if specIndex then
-            local specID = GetSpecializationInfo(specIndex)
-            local specRole = specID and GetSpecializationRoleByID(specID)
-            if specRole and specRole ~= "NONE" then
-                return specRole
-            end
-        end
-    end
-
-    return "DAMAGER"
-end
-
 local function GetDefaultQuickSignupRoles()
     local availableRoles = GetPlayerQuickSignupCapabilities()
     local roles = {
@@ -215,7 +195,7 @@ local function GetDefaultQuickSignupRoles()
         DAMAGER = false,
     }
 
-    local preferredRole = GetPreferredPlayerRole()
+    local preferredRole = addonTable.GetUnitRole("player")
     if availableRoles[preferredRole] then
         roles[preferredRole] = true
     elseif availableRoles.DAMAGER then

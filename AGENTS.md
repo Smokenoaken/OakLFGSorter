@@ -35,7 +35,7 @@ Browser layouts: default (dungeon, delve, questing), custom, raid, arena, RBG.
 | `Init.lua` | Locale lookup, secret-value helpers, SavedVariables defaults and accessors, fonts, themes, shared widgets, teleport lookup, side panel anchoring |
 | `Locales/*.lua` | enUS (default), deDE, frFR, esES, esMX, ptBR, ruRU, koKR |
 | `RegionInfo.lua` | Realm to region lookup, region badges and flags, region filter state |
-| `Search_Config.lua` | Seasonal dungeon and delve lists, delve map IDs, bountiful delves, difficulty options |
+| `Search_Config.lua` | Delve names and bountiful delves |
 | `Search_FilterModes.lua` | Small per-mode helpers, season dungeon labels from `C_ChallengeMode`, query hints |
 | `UI_Header.lua` | Main frame `OAK_LFG`, title bar, scale, strata, resize, position, close handling, version text |
 | `Modern.lua` | The modern look: header art, icons, side navigation, flat sliders, dropdowns and scroll bars. The main window part is skipped in the classic theme |
@@ -76,7 +76,7 @@ Older notes and one comment in `UI_Filters.lua` mention `ProcessSearchResults`, 
 
 For the fields on a search result, read the `entry` table in `FetchSearchResultData`. Listing modes are decided by `GetListingMode` in `Core.lua`: `mythic_plus`, `dungeon`, `raid`, `legacy_raid`, `delve`, `open_world`, `rated_pvp`, `pvp`, `generic`.
 
-**Keep these performance measures**: event throttling, batched rows, row reuse, cached players and the result signature. Note that `FetchSearchResultData` also calls `RaiderIO.GetProfile` for every non-PvP result on each refresh, despite a comment there saying dungeon profiles load only in tooltips.
+**Keep these performance measures**: event throttling, batched rows, row reuse, cached players, the result signature, and Raider.IO data kept per leader and activity between refreshes.
 
 ---
 
@@ -110,6 +110,9 @@ During encounters, Mythic+ runs, PvP matches and on restricted maps, Blizzard ca
 ### Sign-up note fallback
 In restricted content, `Search_Signup.lua` can let Blizzard's own dialog handler run and lose Oak's saved note. That is deliberate: the sign-up matters more than the note.
 
+### Retiring functions
+Globals in Blizzard's `Blizzard_Deprecated*` addons, such as `GetSpecialization` or `IsSpellKnown`, only work while a client setting keeps them alive. Use the `C_` versions.
+
 ### PvP rating
 `leaderPvpRatingInfo` can be an array with the data in `[1]`, and often arrives late. Unwrap it with `GetFirstAccessibleTable`. Rows read it again when drawn.
 
@@ -139,12 +142,26 @@ If one dungeon misbehaves, inspect its raw activities and group IDs first. A bro
 
 ---
 
-## Seasonal data to update
+## Seasonal data
 
-Some lists come from the game; these are typed in by hand:
+Nearly all of it comes from the game, so a new season or raid should need no update:
+
+- Dungeons: `C_ChallengeMode.GetMapTable()`, or the group finder's own season list while that is still empty after login.
+- Delves: `GetSeasonDelveLabels`. Bountiful delves: a few known zones plus every world map zone that has delves (`Search_Config.lua`).
+- Raid boss counts: the Adventure Guide (`GetRaidBossCount` in `Core.lua`).
+- Teleports: `DUNGEON_TELEPORTS` in `Init.lua`, then the player's spellbook for a dungeon that is not listed.
+- Specs: `C_SpecializationInfo`.
+
+Still typed in by hand:
 
 | What | Where |
 |---|---|
+| Mythic+ score values per season. The game does not expose them. Unknown seasons use the newest entry | `GetMythicPlusScoreTargets` in `Core.lua` |
+| Short dungeon names that are not the initials | `DUNGEON_ABBREVIATIONS` in `Party_Keys.lua` |
+
+Always look up a teleport through `addonTable.GetDungeonTeleportSpellID(mapID)`. It takes an instance map ID or a challenge map ID. If a teleport fails, check the ID mapping and whether the character knows the spell before changing the button.
+
+---|---|
 | Fallback dungeon names, including ruRU and koKR | `Search_Config.lua` |
 | Delve names and delve zone map IDs | `Search_Config.lua` |
 | A second copy of the delve names | `GetListingMode` in `Core.lua` |
