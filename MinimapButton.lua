@@ -223,7 +223,7 @@ local function CreateMinimapButton()
     ring:SetPoint("TOPLEFT")
 
     local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(32, 32) -- the picture has a 4 pixel clear margin
+    icon:SetSize(24, 24)
     icon:SetPoint("CENTER", button, "CENTER", 0, 0)
     icon:SetTexture(addonTable.GetOakMinimapIcon())
     button.icon = icon
