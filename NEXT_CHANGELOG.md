@@ -23,3 +23,5 @@ Oak asks before it reloads your interface for a theme change
 Help has a tour of the window for each theme, and opens once by itself in both
 Oak's keybinds have their own section in Blizzard's Keybindings, with new ones for Start a Group, Dungeon Finder, Raid Finder and PvP
 Side panels are narrower, and their scroll bars and dropdown lists match the main list
+Added Leave All Queues to the Dungeon Finder and Raid Finder tabs
+Raid Finder lists the newest raid first

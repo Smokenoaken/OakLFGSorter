@@ -17,6 +17,7 @@ local PADDING = addonTable.SIDE_PANEL_PADDING
 local CONTENT_WIDTH = 246
 local PANEL_WIDTH = CONTENT_WIDTH + PADDING * 2
 local PANEL_HEIGHT = 500
+local HALF_WIDTH = (CONTENT_WIDTH - 6) / 2
 local ROW_HEIGHT = 24
 -- For a name that needs a second line.
 local TALL_ROW_HEIGHT = 36
@@ -405,12 +406,13 @@ local function GetRaidRows()
         end
     end
 
-    -- Newest raid first. It starts open.
+    -- The game lists the newest raid first, so its order is kept. The newest starts open.
+    -- Map IDs are no help here: a new raid can reuse an old one.
     local rows = {}
-    for index = #order, 1, -1 do
+    for index = 1, #order do
         local key = "raid" .. order[index]
         if openHeaders[key] == nil then
-            openHeaders[key] = index == #order
+            openHeaders[key] = index == 1
         end
         local ids = {}
         for _, row in ipairs(raids[order[index]]) do
@@ -565,6 +567,30 @@ local function GetPvpStatus()
         end
     end
     return #lines > 0 and table.concat(lines, "\n") or nil
+end
+
+-- Leaving everything --------------------------------------------------------
+
+-- Dungeon Finder and Raid Finder only. The game accepts leaving a PvP queue from its own
+-- code alone.
+local function GetQueuedCategories()
+    local categories = {}
+    if IsQueued((GetLFGMode(LFD))) then
+        table.insert(categories, LFD)
+    end
+    for index = 1, GetNumRFDungeons() do
+        if IsQueued((GetLFGMode(RF, (GetRFDungeonInfo(index))))) then
+            table.insert(categories, RF)
+            break
+        end
+    end
+    return categories
+end
+
+local function LeaveAllQueues()
+    for _, category in ipairs(GetQueuedCategories()) do
+        LeaveLFG(category)
+    end
 end
 
 -- Tabs ----------------------------------------------------------------------
@@ -767,6 +793,15 @@ Refresh = function()
     panel.join:SetLabel(isInQueue and LEAVE_QUEUE or IsInGroup() and JOIN_AS_PARTY or FIND_A_GROUP)
     panel.join:SetEnabled(isEnabled)
     panel.join:SetAlpha(isEnabled and 1 or 0.5)
+
+    -- Shares the bottom line with the join button while there is a queue to leave.
+    local canLeaveAll = activeTab ~= "pvp" and #GetQueuedCategories() > 0
+    panel.leaveAll:SetShown(canLeaveAll)
+    panel.join:SetWidth(canLeaveAll and HALF_WIDTH or CONTENT_WIDTH)
+    -- In a party only the leader can leave the queue.
+    local isEmpowered = LFD_IsEmpowered()
+    panel.leaveAll:SetEnabled(isEmpowered)
+    panel.leaveAll:SetAlpha(isEmpowered and 1 or 0.5)
 end
 
 local function SelectTab(key)
@@ -857,7 +892,7 @@ local function CreatePanel()
 
     panel.join = addonTable.CreateFlatButton(panel, FIND_A_GROUP, CONTENT_WIDTH)
     addonTable.SetButtonPrimary(panel.join)
-    panel.join:SetPoint("BOTTOM", panel, "BOTTOM", 0, PADDING)
+    panel.join:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", PADDING, PADDING)
     panel.join:SetScript("OnClick", function()
         local tab = TABS[activeTab]
         if IsQueued(tab.GetMode()) then
@@ -867,6 +902,10 @@ local function CreatePanel()
         end
     end)
     RegisterRelay(panel.join, GetPvpJoinTargets, AfterPvpPress)
+
+    panel.leaveAll = addonTable.CreateFlatButton(panel, LEAVE_ALL_QUEUES, HALF_WIDTH)
+    panel.leaveAll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -PADDING, PADDING)
+    panel.leaveAll:SetScript("OnClick", LeaveAllQueues)
 
     panel:SetScript("OnShow", function()
         RequestLFDPlayerLockInfo()
