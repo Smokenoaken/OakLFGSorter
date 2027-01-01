@@ -21,6 +21,9 @@ local HALF_WIDTH = (CONTENT_WIDTH - 6) / 2
 local ROW_HEIGHT = 24
 -- For a name that needs a second line.
 local TALL_ROW_HEIGHT = 36
+-- Added for the line with progress and rewards under the name.
+local DETAILS_HEIGHT = 18
+local JOIN_WIDTH = 54
 local ROLES = { "TANK", "HEALER", "DAMAGER" }
 local MAX_ROLE_SHORTAGE = 3
 
@@ -30,8 +33,9 @@ local QUEUED_MODES = { queued = true, suspended = true, rolecheck = true }
 local panel
 local Refresh
 local activeTab = "dungeon"
--- What is picked on each tab. Dungeons can hold several of one kind.
-local picked = { dungeon = {}, raid = {}, pvp = {} }
+-- What is picked on each tab. Dungeons can hold several of one kind. Raid wings are
+-- joined one at a time from their own button, so nothing is picked there.
+local picked = { dungeon = {}, pvp = {} }
 local pickedDungeonKind
 local openHeaders = {}
 local pvpNote
@@ -208,38 +212,108 @@ local function GetQueueBlock(ids, usesRandomCooldown)
     end
 end
 
-local function GetPickedIDs(tab)
+local function GetPickedDungeons()
     local ids = {}
-    for id in pairs(picked[tab]) do
+    for id in pairs(picked.dungeon) do
         table.insert(ids, id)
     end
     table.sort(ids)
     return ids
 end
 
--- The roles the game is paying extra for: as icons for the row, and in words.
-local function GetShortageText(id)
-    if IsInGroup(LE_PARTY_CATEGORY_HOME) then
-        return nil
+-- Rewards -------------------------------------------------------------------
+
+-- Each part is added twice: as icons for the row, and in words for its tooltip.
+local function AddItemReward(icons, lines, name, texture, count, rewardType, rewardID, quality)
+    if rewardType == "currency" and C_CurrencyInfo.IsCurrencyContainer(rewardID, count) then
+        name, texture, count, quality = CurrencyContainerUtil.GetCurrencyContainerInfo(rewardID, count, name, texture, quality)
     end
-    local roles = {}
+    local hasCount = count and count > 1
+    table.insert(icons, ("|T%s:16:16|t%s"):format(texture or QUESTION_MARK_ICON, hasCount and BreakUpLargeNumbers(count) or ""))
+    local color = ITEM_QUALITY_COLORS[quality or 1]
+    table.insert(lines, ("%s%s|r%s"):format(color and color.hex or "|cffffffff", name or "", hasCount and " x" .. BreakUpLargeNumbers(count) or ""))
+end
+
+local function AddMoneyAndXP(icons, lines, money, xp)
+    if money and money > 0 then
+        -- Copper and silver only take up space once there is gold.
+        local text = GetMoneyString(money >= COPPER_PER_GOLD and money - money % COPPER_PER_GOLD or money)
+        table.insert(icons, text)
+        table.insert(lines, GetMoneyString(money))
+    end
+    if xp and xp > 0 then
+        local text = L["%s XP"]:format(BreakUpLargeNumbers(xp))
+        table.insert(icons, text)
+        table.insert(lines, text)
+    end
+end
+
+-- What the game is paying extra for, by role.
+local function AddShortageRewards(id, icons, lines)
+    if IsInGroup(LE_PARTY_CATEGORY_HOME) then
+        return
+    end
     for index = 1, MAX_ROLE_SHORTAGE do
         local eligible, tank, healer, damager, itemCount, money, xp = GetLFGRoleShortageRewards(id, index)
         if eligible and (itemCount ~= 0 or money ~= 0 or xp ~= 0) then
-            if tank then table.insert(roles, "TANK") end
-            if healer then table.insert(roles, "HEALER") end
-            if damager then table.insert(roles, "DAMAGER") end
+            local roleIcons, roleNames = {}, {}
+            for roleIndex, isShort in ipairs({ tank, healer, damager }) do
+                if isShort then
+                    table.insert(roleIcons, CreateAtlasMarkup(GetMicroIconForRole(ROLES[roleIndex]), 14, 14))
+                    table.insert(roleNames, _G[ROLES[roleIndex]])
+                end
+            end
+            local bonusIcons = { table.concat(roleIcons) }
+            table.insert(lines, "|cffffd100" .. L["Bonus: %s"]:format(table.concat(roleNames, ", ")) .. "|r")
+            for rewardIndex = 1, itemCount do
+                local name, texture, count, _, rewardType, rewardID, quality = GetLFGDungeonShortageRewardInfo(id, index, rewardIndex)
+                AddItemReward(bonusIcons, lines, name, texture, count, rewardType, rewardID, quality)
+            end
+            AddMoneyAndXP(bonusIcons, lines, money, xp)
+            table.insert(icons, L["Bonus: %s"]:format(table.concat(bonusIcons, " ")))
         end
     end
-    if #roles == 0 then
+end
+
+-- Blizzard's own sentence about when the rewards are earned. Specific dungeons have none.
+local function GetRewardExplanation(id, isDone)
+    local info = { GetLFGDungeonInfo(id) }
+    local typeID, subtype, isHoliday, isTimewalking = info[2], info[3], info[15], info[18]
+    if isTimewalking then
+        return LFD_RANDOM_REWARD_EXPLANATION2
+    elseif isHoliday then
+        return isDone and LFD_HOLIDAY_REWARD_EXPLANATION2 or LFD_HOLIDAY_REWARD_EXPLANATION1
+    elseif subtype == LFG_SUBTYPEID_RAID then
+        return isDone and RF_REWARD_EXPLANATION2 or RF_REWARD_EXPLANATION1
+    elseif typeID ~= TYPEID_RANDOM_DUNGEON then
         return nil
     end
-    local icons, names = {}, {}
-    for index, role in ipairs(roles) do
-        icons[index] = CreateAtlasMarkup(GetMicroIconForRole(role), 14, 14)
-        names[index] = _G[role]
+    local remaining, isWeekly = LFGRewardsFrame_EstimateRemainingCompletions(id)
+    if remaining <= 0 then
+        return LFD_RANDOM_REWARD_EXPLANATION2
     end
-    return L["Bonus: %s"]:format(table.concat(icons)), L["Bonus: %s"]:format(table.concat(names, ", "))
+    return (isWeekly and LFD_REWARD_DESCRIPTION_WEEKLY or LFD_REWARD_DESCRIPTION_DAILY):format(remaining)
+end
+
+-- Icons for the row, and the tooltip's text. Both are nil when there is no reward.
+local function GetRewardText(id)
+    local icons, lines = {}, {}
+    local isDone, money, _, xp, _, rewardCount = GetLFGDungeonRewards(id)
+    for index = 1, rewardCount or 0 do
+        local name, texture, count, isBonus, rewardType, rewardID, quality = GetLFGDungeonRewardInfo(id, index)
+        if not isBonus then
+            AddItemReward(icons, lines, name, texture, count, rewardType, rewardID, quality)
+        end
+    end
+    AddMoneyAndXP(icons, lines, money, xp)
+    local explanation = #lines > 0 and GetRewardExplanation(id, isDone)
+    if explanation then
+        table.insert(lines, 1, explanation)
+    end
+    AddShortageRewards(id, icons, lines)
+    if #icons > 0 then
+        return table.concat(icons, "  "), table.concat(lines, "\n")
+    end
 end
 
 -- Dungeon Finder ------------------------------------------------------------
@@ -249,32 +323,24 @@ local function AddDungeonRow(rows, id, kind, indent)
     if not isJoinableByPlayer then
         return
     end
-    local shortage, shortageTooltip
-    if kind == "random" then
-        shortage, shortageTooltip = GetShortageText(id)
-    end
     table.insert(rows, {
         id = id,
         kind = kind,
         label = (GetLFGDungeonInfo(id)),
-        note = shortage,
         indent = indent,
+        isSingle = kind == "random",
+        hasRewards = true,
         isLocked = not isJoinableByAll,
-        tooltip = not isJoinableByAll and LFGConstructDeclinedMessage(id) or shortageTooltip,
+        tooltip = not isJoinableByAll and LFGConstructDeclinedMessage(id) or nil,
     })
 end
 
-local function AddHeaderRow(rows, key, label, countText, ids)
-    local pickedCount = 0
-    for _, id in ipairs(ids) do
-        if picked[activeTab][id] then
-            pickedCount = pickedCount + 1
-        end
-    end
+local function AddHeaderRow(rows, key, label, note, isNoteGreen)
     table.insert(rows, {
         header = key,
         label = label,
-        note = pickedCount > 0 and L["%d picked"]:format(pickedCount) or countText:format(#ids),
+        note = note,
+        isNoteGreen = isNoteGreen,
         isOpen = openHeaders[key],
     })
     return openHeaders[key]
@@ -299,7 +365,12 @@ local function AddDungeonSections(rows, wantsFollower)
                 table.insert(rows, title)
                 title = nil
             end
-            if AddHeaderRow(rows, key, (GetLFGDungeonInfo(header)), L["Dungeons: %d"], entries) then
+            local pickedCount = 0
+            for _, id in ipairs(entries) do
+                pickedCount = pickedCount + (picked.dungeon[id] and 1 or 0)
+            end
+            local note = pickedCount > 0 and L["%d picked"]:format(pickedCount) or L["Dungeons: %d"]:format(#entries)
+            if AddHeaderRow(rows, key, (GetLFGDungeonInfo(header)), note) then
                 for _, id in ipairs(entries) do
                     AddDungeonRow(rows, id, wantsFollower and "follower" or "specific", true)
                 end
@@ -347,7 +418,7 @@ local function PickDungeon(row)
 end
 
 local function GetDungeonBlock()
-    local ids = GetPickedIDs("dungeon")
+    local ids = GetPickedDungeons()
     local usesCooldown = false
     if pickedDungeonKind == "random" and ids[1] then
         local isHoliday, _, _, isTimewalking = select(15, GetLFGDungeonInfo(ids[1]))
@@ -358,7 +429,7 @@ end
 
 local function JoinDungeons()
     ClearAllLFGDungeons(LFD)
-    for _, id in ipairs(GetPickedIDs("dungeon")) do
+    for _, id in ipairs(GetPickedDungeons()) do
         SetLFGDungeon(LFD, id)
     end
     JoinLFG(LFD)
@@ -392,16 +463,21 @@ local function GetRaidRows()
             end
             local kills, bosses = GetRaidKillText(id)
             local mode = GetLFGMode(RF, id)
-            local shortage, shortageTooltip = GetShortageText(id)
+            local isQueued = IsQueued(mode)
+            local block = not isQueued and isJoinableByAll and GetQueueBlock({ id }) or nil
             table.insert(raids[raidName], {
                 id = id,
                 label = name,
-                note = IsQueued(mode) and L["In queue"] or shortage and kills and (shortage .. "  " .. kills) or shortage or kills,
-                isQueued = IsQueued(mode),
-                indent = true,
+                isWing = true,
+                isQueued = isQueued,
+                details = isQueued and "|cff66ff66" .. L["In queue"] .. "|r" or kills and L["Bosses: %s"]:format(kills),
+                hasRewards = true,
                 isLocked = not isJoinableByAll,
+                -- Once a group is found, the wing is left from the game's own popup.
+                canPress = isJoinableByAll and not block and mode ~= "proposal" and mode ~= "listed"
+                    or isQueued and LFD_IsEmpowered(),
                 tooltip = not isJoinableByAll and LFGConstructDeclinedMessage(id)
-                    or shortageTooltip and (shortageTooltip .. "\n" .. bosses) or bosses,
+                    or block and ("|cffff6060" .. block .. "|r\n" .. bosses) or bosses,
             })
         end
     end
@@ -414,12 +490,14 @@ local function GetRaidRows()
         if openHeaders[key] == nil then
             openHeaders[key] = index == 1
         end
-        local ids = {}
-        for _, row in ipairs(raids[order[index]]) do
-            table.insert(ids, row.id)
+        local wings = raids[order[index]]
+        local queuedCount = 0
+        for _, row in ipairs(wings) do
+            queuedCount = queuedCount + (row.isQueued and 1 or 0)
         end
-        if AddHeaderRow(rows, key, order[index], L["Wings: %d"], ids) then
-            for _, row in ipairs(raids[order[index]]) do
+        local note = queuedCount > 0 and L["%d in queue"]:format(queuedCount) or L["Wings: %d"]:format(#wings)
+        if AddHeaderRow(rows, key, order[index], note, queuedCount > 0) then
+            for _, row in ipairs(wings) do
                 table.insert(rows, row)
             end
         end
@@ -427,17 +505,15 @@ local function GetRaidRows()
     return rows
 end
 
-local function PickSingle(row)
-    wipe(picked[activeTab])
-    picked[activeTab][row.id] = true
-    pvpNote = nil
-end
-
-local function JoinRaid()
-    local id = GetPickedIDs("raid")[1]
-    ClearAllLFGDungeons(RF)
-    SetLFGDungeon(RF, id)
-    JoinSingleLFG(RF, id)
+-- One press is one sign-up. Other wings stay queued.
+local function PressWing(id)
+    if IsQueued((GetLFGMode(RF, id))) then
+        LeaveSingleLFG(RF, id)
+    elseif not GetQueueBlock({ id }) then
+        ClearAllLFGDungeons(RF)
+        SetLFGDungeon(RF, id)
+        JoinSingleLFG(RF, id)
+    end
 end
 
 -- PvP -----------------------------------------------------------------------
@@ -476,12 +552,19 @@ local function GetPvpRows()
                 label = mode.label or info.name,
                 note = rating and rating > 0 and tostring(rating) or nil,
                 indent = true,
+                isSingle = true,
                 isLocked = info and not info.canQueue,
                 tooltip = info and not info.canQueue and info.minLevel and FEATURE_BECOMES_AVAILABLE_AT_LEVEL:format(info.minLevel) or nil,
             })
         end
     end
     return rows
+end
+
+local function PickPvp(row)
+    wipe(picked.pvp)
+    picked.pvp[row.id] = true
+    pvpNote = nil
 end
 
 local function GetPickedPvpMode()
@@ -608,6 +691,29 @@ local function GetLfgStatus(category, id)
     return text
 end
 
+-- Every wing in the queue, each with its own clock.
+local function GetRaidStatus()
+    local lines = {}
+    for index = 1, GetNumRFDungeons() do
+        local id, name = GetRFDungeonInfo(index)
+        if IsQueued((GetLFGMode(RF, id))) then
+            local queuedTime = select(17, GetLFGQueueStats(RF, id)) or GetTime()
+            table.insert(lines, ("%s: %s"):format(name, SecondsToTime(math.max(GetTime() - queuedTime, 0))))
+        end
+    end
+    return #lines > 0 and table.concat(lines, "\n") or nil
+end
+
+-- What keeps the player out of every wing, such as no role. Checked on the first open one.
+local function GetRaidBlock()
+    for index = 1, GetNumRFDungeons() do
+        local id = GetRFDungeonInfo(index)
+        if IsLFGDungeonJoinable(id) then
+            return GetQueueBlock({ id })
+        end
+    end
+end
+
 local TABS = {
     dungeon = {
         label = LOOKING_FOR_DUNGEON_PVEFRAME,
@@ -622,20 +728,14 @@ local TABS = {
     raid = {
         label = RAID_FINDER_PVEFRAME,
         GetRows = GetRaidRows,
-        Pick = PickSingle,
-        GetBlock = function() return GetQueueBlock(GetPickedIDs("raid")) end,
-        GetMode = function()
-            local id = next(picked.raid)
-            return id and GetLFGMode(RF, id) or nil
-        end,
-        GetStatus = function() return GetLfgStatus(RF, next(picked.raid)) end,
-        Join = JoinRaid,
-        Leave = function() LeaveSingleLFG(RF, next(picked.raid)) end,
+        GetBlock = GetRaidBlock,
+        GetMode = function() end,
+        GetStatus = GetRaidStatus,
     },
     pvp = {
         label = L["PvP"],
         GetRows = GetPvpRows,
-        Pick = PickSingle,
+        Pick = PickPvp,
         GetBlock = GetPvpBlock,
         GetMode = function() end,
         GetStatus = GetPvpStatus,
@@ -655,16 +755,33 @@ local function CreateRow()
     row.bg:SetTexture(addonTable.FLAT_TEX)
     row.note = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
     row.note:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    row.details = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
+    row.details:SetJustifyH("LEFT")
+    row.details:SetWordWrap(false)
+    row.details:SetHeight(16)
     row.label = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
     row.label:SetJustifyH("LEFT")
     row.label:SetMaxLines(2)
-    -- What the row does: an arrow opens a section, a box picks an entry.
+    -- What the row does: an arrow opens a section, a box picks one of several, a round
+    -- button picks the only one, and a raid wing is joined from its own button.
     row.arrow = row:CreateTexture(nil, "ARTWORK")
     row.arrow:SetSize(12, 12)
     row.arrow:SetPoint("LEFT", row, "LEFT", 8, 0)
     row.box = CreateFrame("Frame", nil, row, "BackdropTemplate")
     row.box:SetSize(13, 13)
     addonTable.ApplyBackdropStyle(row.box, "button")
+    row.radio = row:CreateTexture(nil, "ARTWORK")
+    row.radio:SetSize(16, 16)
+    row.radio:SetAtlas("common-radiobutton-circle")
+    row.radioDot = row:CreateTexture(nil, "OVERLAY")
+    row.radioDot:SetSize(16, 16)
+    row.radioDot:SetAtlas("common-radiobutton-dot")
+    row.radioDot:SetPoint("CENTER", row.radio, "CENTER")
+    row.join = addonTable.CreateFlatButton(row, L["Join"], JOIN_WIDTH)
+    row.join:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+    row.join:SetScript("OnClick", function()
+        PressWing(row.data.id)
+    end)
     row.line = row:CreateTexture(nil, "ARTWORK")
     row.line:SetTexture(addonTable.FLAT_TEX)
     row.line:SetPoint("BOTTOMLEFT")
@@ -675,7 +792,7 @@ local function CreateRow()
         local data = self.data
         if data.header then
             openHeaders[data.header] = not openHeaders[data.header]
-        elseif not data.isTitle and not data.isLocked then
+        elseif not data.isTitle and not data.isWing and not data.isLocked then
             TABS[activeTab].Pick(data)
         else
             return
@@ -684,10 +801,20 @@ local function CreateRow()
         Refresh()
     end)
     row:SetScript("OnEnter", function(self)
-        if self.data.tooltip and self.data.tooltip ~= "" then
+        local data = self.data
+        local rewards = data.hasRewards and select(2, GetRewardText(data.id))
+        local hasTooltip = data.tooltip and data.tooltip ~= ""
+        if rewards or hasTooltip then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self.data.label, 1, 1, 1)
-            GameTooltip:AddLine(self.data.tooltip, 1, 0.82, 0, true)
+            GameTooltip:SetText(data.label, 1, 1, 1)
+            if hasTooltip then
+                GameTooltip:AddLine(data.tooltip, 1, 0.82, 0, true)
+            end
+            if rewards then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(REWARDS, 1, 1, 1)
+                GameTooltip:AddLine(rewards, 1, 0.82, 0, true)
+            end
             GameTooltip:Show()
         end
     end)
@@ -698,8 +825,8 @@ end
 local function DrawRow(row, data)
     row.data = data
     local accent = addonTable.ClassColor
-    local isPicked = data.id and picked[activeTab][data.id]
-    local isPickable = not (data.header or data.isTitle)
+    local isPicked = data.isQueued or picked[activeTab] and picked[activeTab][data.id]
+    local isPickable = not (data.header or data.isTitle or data.isWing)
     local indent = data.indent and 22 or 8
 
     row.arrow:SetShown(data.header ~= nil)
@@ -708,19 +835,40 @@ local function DrawRow(row, data)
     end
     row.line:SetShown(data.isTitle == true)
     row.line:SetVertexColor(accent.r, accent.g, accent.b, 0.5)
-    row.box:SetShown(isPickable)
+    row.radio:SetShown(isPickable and data.isSingle == true)
+    row.radio:SetPoint("LEFT", row, "LEFT", indent - 2, 0)
+    row.radio:SetAlpha(data.isLocked and 0.4 or 1)
+    row.radioDot:SetShown(isPickable and data.isSingle and isPicked or false)
+    row.join:SetShown(data.isWing == true)
+    if data.isWing then
+        row.join:SetLabel(data.isQueued and L["Leave"] or L["Join"])
+        row.join:SetEnabled(data.canPress)
+        row.join:SetAlpha(data.canPress and 1 or 0.4)
+    end
+    row.box:SetShown(isPickable and not data.isSingle)
     row.box:SetPoint("LEFT", row, "LEFT", indent, 0)
     addonTable.ApplyToggleVisual(row.box, nil, isPicked)
     row.box:SetAlpha(data.isLocked and 0.4 or 1)
-    row:GetHighlightTexture():SetAlpha(data.isTitle and 0 or 0.06)
+    row:GetHighlightTexture():SetAlpha((data.isTitle or data.isWing) and 0 or 0.06)
 
-    local labelX = isPickable and indent + 20 or data.header and 26 or 2
+    local labelX = isPickable and indent + 20 or data.header and 26 or data.isWing and 10 or 2
     row.note:SetText(data.note or "")
     row.label:SetText(data.label or "")
-    row.label:SetPoint("LEFT", row, "LEFT", labelX, 0)
-    local labelWidth = CONTENT_WIDTH - labelX - row.note:GetUnboundedStringWidth() - 12
+    local details = data.details or nil
+    local rewards = data.hasRewards and GetRewardText(data.id)
+    if rewards then
+        details = details and details .. "   " .. rewards or rewards
+    end
+    row.details:SetText(details or "")
+    row.label:SetPoint("LEFT", row, "LEFT", labelX, details and DETAILS_HEIGHT / 2 - 1 or 0)
+    local rightWidth = data.isWing and JOIN_WIDTH or row.note:GetUnboundedStringWidth()
+    local labelWidth = CONTENT_WIDTH - labelX - rightWidth - 12
     row.label:SetWidth(labelWidth)
-    row:SetHeight(row.label:GetUnboundedStringWidth() > labelWidth and TALL_ROW_HEIGHT or ROW_HEIGHT)
+    row.details:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", labelX, 3)
+    row.details:SetWidth(labelWidth)
+    row.details:SetTextColor(unpack(addonTable.OAK_COLOR_TEXT_MUTED))
+    row:SetHeight((row.label:GetUnboundedStringWidth() > labelWidth and TALL_ROW_HEIGHT or ROW_HEIGHT)
+        + (details and DETAILS_HEIGHT or 0))
     if isPicked then
         row.bg:SetVertexColor(accent.r, accent.g, accent.b, 0.30)
     elseif data.header then
@@ -735,7 +883,7 @@ local function DrawRow(row, data)
     else
         row.label:SetTextColor(unpack(addonTable.OAK_COLOR_TEXT))
     end
-    if data.isQueued then
+    if data.isNoteGreen then
         row.note:SetTextColor(0.4, 1, 0.4)
     else
         row.note:SetTextColor(unpack(addonTable.OAK_COLOR_TEXT_MUTED))
@@ -745,7 +893,7 @@ end
 local function UpdateStatus()
     local tab = TABS[activeTab]
     local isInQueue = IsQueued(tab.GetMode())
-    local status = (isInQueue or activeTab == "pvp") and tab.GetStatus()
+    local status = (isInQueue or activeTab ~= "dungeon") and tab.GetStatus()
     local block = not isInQueue and tab.GetBlock()
     panel.status:SetText(pvpNote and activeTab == "pvp" and pvpNote or status or block or "")
     return isInQueue, block
@@ -794,10 +942,13 @@ Refresh = function()
     panel.join:SetEnabled(isEnabled)
     panel.join:SetAlpha(isEnabled and 1 or 0.5)
 
-    -- Shares the bottom line with the join button while there is a queue to leave.
+    -- Shares the bottom line with the join button while there is a queue to leave. Raid
+    -- wings have their own buttons, so there it has the line to itself.
     local canLeaveAll = activeTab ~= "pvp" and #GetQueuedCategories() > 0
     panel.leaveAll:SetShown(canLeaveAll)
+    panel.leaveAll:SetWidth(activeTab == "raid" and CONTENT_WIDTH or HALF_WIDTH)
     panel.join:SetWidth(canLeaveAll and HALF_WIDTH or CONTENT_WIDTH)
+    panel.join:SetShown(activeTab ~= "raid")
     -- In a party only the leader can leave the queue.
     local isEmpowered = LFD_IsEmpowered()
     panel.leaveAll:SetEnabled(isEmpowered)
