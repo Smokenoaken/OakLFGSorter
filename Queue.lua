@@ -23,6 +23,7 @@ local ROW_HEIGHT = 24
 local TALL_ROW_HEIGHT = 36
 -- Added for the line with progress and rewards under the name.
 local DETAILS_HEIGHT = 18
+local PART_GAP = 8
 local JOIN_WIDTH = 54
 local ENLISTMENT_BONUS_SPELL = BATTLEGROUND_ENLISTMENT_BONUS
 local ROLES = { "TANK", "HEALER", "DAMAGER" }
@@ -224,54 +225,64 @@ end
 
 -- Rewards -------------------------------------------------------------------
 
--- Each part is added twice: as icons for the row, and in words for its tooltip.
-local function AddItemReward(icons, lines, name, texture, count, rewardType, rewardID, quality)
+-- Each reward is added twice: as a part for the row, and in words for the row's tooltip.
+-- A part's ShowTooltip fills in the game's own tooltip for that reward.
+local function AddPart(parts, text, ShowTooltip)
+    table.insert(parts, { text = text, ShowTooltip = ShowTooltip })
+end
+
+local function AddItemReward(parts, lines, ShowTooltip, name, texture, count, rewardType, rewardID, quality)
     if rewardType == "currency" and C_CurrencyInfo.IsCurrencyContainer(rewardID, count) then
         name, texture, count, quality = CurrencyContainerUtil.GetCurrencyContainerInfo(rewardID, count, name, texture, quality)
     end
     local hasCount = count and count > 1
-    table.insert(icons, ("|T%s:16:16|t%s"):format(texture or QUESTION_MARK_ICON, hasCount and BreakUpLargeNumbers(count) or ""))
+    AddPart(parts, ("|T%s:16:16|t%s"):format(texture or QUESTION_MARK_ICON, hasCount and BreakUpLargeNumbers(count) or ""), ShowTooltip)
     local color = ITEM_QUALITY_COLORS[quality or 1]
     table.insert(lines, ("%s%s|r%s"):format(color and color.hex or "|cffffffff", name or "", hasCount and " x" .. BreakUpLargeNumbers(count) or ""))
 end
 
-local function AddMoneyAndXP(icons, lines, money, xp)
+local function AddMoneyAndXP(parts, lines, money, xp)
     if money and money > 0 then
         -- Copper and silver only take up space once there is gold.
-        local text = GetMoneyString(money >= COPPER_PER_GOLD and money - money % COPPER_PER_GOLD or money)
-        table.insert(icons, text)
+        AddPart(parts, GetMoneyString(money >= COPPER_PER_GOLD and money - money % COPPER_PER_GOLD or money))
         table.insert(lines, GetMoneyString(money))
     end
     if xp and xp > 0 then
         local text = L["%s XP"]:format(BreakUpLargeNumbers(xp))
-        table.insert(icons, text)
+        AddPart(parts, text)
         table.insert(lines, text)
     end
 end
 
+-- Opens the rewards for short roles. roles: which of tank, healer and damage are short.
+local function AddBonusLabel(parts, lines, roles)
+    local icons, names = {}, {}
+    for index, role in ipairs(ROLES) do
+        if roles[index] then
+            table.insert(icons, CreateAtlasMarkup(GetMicroIconForRole(role), 14, 14))
+            table.insert(names, _G[role])
+        end
+    end
+    AddPart(parts, L["Bonus: %s"]:format(table.concat(icons)))
+    table.insert(lines, "|cffffd100" .. L["Bonus: %s"]:format(table.concat(names, ", ")) .. "|r")
+end
+
 -- What the game is paying extra for, by role.
-local function AddShortageRewards(id, icons, lines)
+local function AddShortageRewards(id, parts, lines)
     if IsInGroup(LE_PARTY_CATEGORY_HOME) then
         return
     end
     for index = 1, MAX_ROLE_SHORTAGE do
         local eligible, tank, healer, damager, itemCount, money, xp = GetLFGRoleShortageRewards(id, index)
         if eligible and (itemCount ~= 0 or money ~= 0 or xp ~= 0) then
-            local roleIcons, roleNames = {}, {}
-            for roleIndex, isShort in ipairs({ tank, healer, damager }) do
-                if isShort then
-                    table.insert(roleIcons, CreateAtlasMarkup(GetMicroIconForRole(ROLES[roleIndex]), 14, 14))
-                    table.insert(roleNames, _G[ROLES[roleIndex]])
-                end
-            end
-            local bonusIcons = { table.concat(roleIcons) }
-            table.insert(lines, "|cffffd100" .. L["Bonus: %s"]:format(table.concat(roleNames, ", ")) .. "|r")
+            AddBonusLabel(parts, lines, { tank, healer, damager })
             for rewardIndex = 1, itemCount do
                 local name, texture, count, _, rewardType, rewardID, quality = GetLFGDungeonShortageRewardInfo(id, index, rewardIndex)
-                AddItemReward(bonusIcons, lines, name, texture, count, rewardType, rewardID, quality)
+                AddItemReward(parts, lines, function(tooltip)
+                    tooltip:SetLFGDungeonShortageReward(id, index, rewardIndex)
+                end, name, texture, count, rewardType, rewardID, quality)
             end
-            AddMoneyAndXP(bonusIcons, lines, money, xp)
-            table.insert(icons, L["Bonus: %s"]:format(table.concat(bonusIcons, " ")))
+            AddMoneyAndXP(parts, lines, money, xp)
         end
     end
 end
@@ -296,74 +307,76 @@ local function GetRewardExplanation(id, isDone)
     return (isWeekly and LFD_REWARD_DESCRIPTION_WEEKLY or LFD_REWARD_DESCRIPTION_DAILY):format(remaining)
 end
 
--- Icons for the row, and the tooltip's text. Both are nil when there is no reward.
-local function GetRewardText(id)
-    local icons, lines = {}, {}
+-- Parts for the row, and the row tooltip's text, which is nil when there is no reward.
+local function GetLfgRewards(id)
+    local parts, lines = {}, {}
     local isDone, money, _, xp, _, rewardCount = GetLFGDungeonRewards(id)
     for index = 1, rewardCount or 0 do
         local name, texture, count, isBonus, rewardType, rewardID, quality = GetLFGDungeonRewardInfo(id, index)
         if not isBonus then
-            AddItemReward(icons, lines, name, texture, count, rewardType, rewardID, quality)
+            AddItemReward(parts, lines, function(tooltip)
+                tooltip:SetLFGDungeonReward(id, index)
+            end, name, texture, count, rewardType, rewardID, quality)
         end
     end
-    AddMoneyAndXP(icons, lines, money, xp)
+    AddMoneyAndXP(parts, lines, money, xp)
     local explanation = #lines > 0 and GetRewardExplanation(id, isDone)
     if explanation then
         table.insert(lines, 1, explanation)
     end
-    AddShortageRewards(id, icons, lines)
-    if #icons > 0 then
-        return table.concat(icons, "  "), table.concat(lines, "\n")
-    end
+    AddShortageRewards(id, parts, lines)
+    return parts, #lines > 0 and table.concat(lines, "\n") or nil
 end
 
-local function AddCurrencyReward(icons, lines, currencyID, amount)
+local function AddCurrencyReward(parts, lines, currencyID, amount)
     local info = amount and amount > 0 and C_CurrencyInfo.GetCurrencyInfo(currencyID)
     if info then
-        AddItemReward(icons, lines, info.name, info.iconFileID, amount, "currency", currencyID, info.quality)
+        AddItemReward(parts, lines, function(tooltip)
+            tooltip:SetCurrencyByID(currencyID, amount)
+        end, info.name, info.iconFileID, amount, "currency", currencyID, info.quality)
     end
 end
 
 -- The same, from what the game's PvP reward functions return.
-local function GetPvpRewardText(hasEnlistmentBonus, honor, xp, items, currencies, shortage)
-    local icons, lines = {}, {}
+local function GetPvpRewards(hasEnlistmentBonus, honor, xp, items, currencies, shortage)
+    local parts, lines = {}, {}
     -- Below the top level, PvP pays experience and no honor is shown.
     if xp and xp > 0 then
-        AddMoneyAndXP(icons, lines, 0, xp)
+        AddMoneyAndXP(parts, lines, 0, xp)
     else
-        AddCurrencyReward(icons, lines, Constants.CurrencyConsts.HONOR_CURRENCY_ID, honor)
+        AddCurrencyReward(parts, lines, Constants.CurrencyConsts.HONOR_CURRENCY_ID, honor)
     end
     for _, reward in ipairs(currencies or {}) do
-        AddCurrencyReward(icons, lines, reward.id, reward.quantity)
+        AddCurrencyReward(parts, lines, reward.id, reward.quantity)
     end
     for _, reward in ipairs(items or {}) do
-        AddItemReward(icons, lines, reward.name, reward.texture, reward.quantity, "item", reward.id, C_Item.GetItemQualityByID(reward.id))
+        AddItemReward(parts, lines, function(tooltip)
+            tooltip:SetItemByID(reward.id)
+        end, reward.name, reward.texture, reward.quantity, "item", reward.id, C_Item.GetItemQualityByID(reward.id))
     end
 
     if hasEnlistmentBonus then
-        table.insert(icons, ("|T%s:16:16|t"):format(C_Spell.GetSpellTexture(ENLISTMENT_BONUS_SPELL) or QUESTION_MARK_ICON))
+        AddPart(parts, ("|T%s:16:16|t"):format(C_Spell.GetSpellTexture(ENLISTMENT_BONUS_SPELL) or QUESTION_MARK_ICON), function(tooltip)
+            tooltip:SetSpellByID(ENLISTMENT_BONUS_SPELL)
+        end)
         table.insert(lines, "|cffffd100" .. (C_Spell.GetSpellName(ENLISTMENT_BONUS_SPELL) or "") .. "|r")
     end
     if shortage then
         local available = { C_LFGList.GetAvailableRoles() }
-        local roleIcons, roleNames = {}, {}
+        local roles, hasRole = {}, false
         for index, role in ipairs(ROLES) do
-            if available[index] and tContains(shortage.validRoles, role) then
-                table.insert(roleIcons, CreateAtlasMarkup(GetMicroIconForRole(role), 14, 14))
-                table.insert(roleNames, _G[role])
-            end
+            roles[index] = available[index] and tContains(shortage.validRoles, role)
+            hasRole = hasRole or roles[index]
         end
-        if #roleNames > 0 then
+        if hasRole then
             local itemID = shortage.rewardItemID
-            local bonusIcons = { table.concat(roleIcons) }
-            table.insert(lines, "|cffffd100" .. L["Bonus: %s"]:format(table.concat(roleNames, ", ")) .. "|r")
-            AddItemReward(bonusIcons, lines, C_Item.GetItemNameByID(itemID), C_Item.GetItemIconByID(itemID), 1, "item", itemID, C_Item.GetItemQualityByID(itemID))
-            table.insert(icons, L["Bonus: %s"]:format(table.concat(bonusIcons, " ")))
+            AddBonusLabel(parts, lines, roles)
+            AddItemReward(parts, lines, function(tooltip)
+                tooltip:SetItemByID(itemID)
+            end, C_Item.GetItemNameByID(itemID), C_Item.GetItemIconByID(itemID), 1, "item", itemID, C_Item.GetItemQualityByID(itemID))
         end
     end
-    if #icons > 0 then
-        return table.concat(icons, "  "), table.concat(lines, "\n")
-    end
+    return parts, #lines > 0 and table.concat(lines, "\n") or nil
 end
 
 -- Dungeon Finder ------------------------------------------------------------
@@ -379,7 +392,7 @@ local function AddDungeonRow(rows, id, kind, indent)
         label = (GetLFGDungeonInfo(id)),
         indent = indent,
         isSingle = kind == "random",
-        GetRewards = GetRewardText,
+        GetRewards = GetLfgRewards,
         isLocked = not isJoinableByAll,
         tooltip = not isJoinableByAll and LFGConstructDeclinedMessage(id) or nil,
     })
@@ -521,7 +534,7 @@ local function GetRaidRows()
                 isWing = true,
                 isQueued = isQueued,
                 details = isQueued and "|cff66ff66" .. L["In queue"] .. "|r" or kills and L["Bosses: %s"]:format(kills),
-                GetRewards = GetRewardText,
+                GetRewards = GetLfgRewards,
                 isLocked = not isJoinableByAll,
                 -- Once a group is found, the wing is left from the game's own popup.
                 canPress = isJoinableByAll and not block and mode ~= "proposal" and mode ~= "listed"
@@ -612,7 +625,7 @@ local function GetPvpRows()
                 isSingle = true,
                 GetRewards = function()
                     local hasBonus = mode.bonus and select(mode.bonus, C_PvP.IsBattlegroundEnlistmentBonusActive())
-                    return GetPvpRewardText(hasBonus, mode.GetRewards(info))
+                    return GetPvpRewards(hasBonus, mode.GetRewards(info))
                 end,
                 isLocked = info and not info.canQueue,
                 tooltip = info and not info.canQueue and info.minLevel and FEATURE_BECOMES_AVAILABLE_AT_LEVEL:format(info.minLevel) or nil,
@@ -808,6 +821,60 @@ local TAB_ORDER = { "dungeon", "raid", "pvp" }
 
 -- Panel ---------------------------------------------------------------------
 
+-- One piece of the line under a row's name. Rewards have a tooltip of their own; clicks
+-- always go to the row.
+local function CreatePart(row)
+    local part = CreateFrame("Frame", nil, row)
+    part:SetHeight(16)
+    part.text = part:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
+    part.text:SetPoint("LEFT")
+    part:SetScript("OnEnter", function(self)
+        row:LockHighlight()
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        self.ShowTooltip(GameTooltip)
+        GameTooltip:Show()
+    end)
+    part:SetScript("OnLeave", function()
+        row:UnlockHighlight()
+        GameTooltip:Hide()
+    end)
+    return part
+end
+
+-- Lays the parts out from left to right, on more lines when they don't fit.
+-- Returns the height they need.
+local function DrawParts(row, parts, left, width)
+    local x, line = 0, 1
+    for index, data in ipairs(parts) do
+        local part = row.parts[index]
+        if not part then
+            part = CreatePart(row)
+            row.parts[index] = part
+        end
+        part.ShowTooltip = data.ShowTooltip
+        part.text:SetText(data.text)
+        part.text:SetTextColor(unpack(addonTable.OAK_COLOR_TEXT_MUTED))
+        part:SetMouseMotionEnabled(data.ShowTooltip ~= nil)
+        part:SetMouseClickEnabled(false)
+        local partWidth = part.text:GetUnboundedStringWidth()
+        if x > 0 and x + partWidth > width then
+            x, line = 0, line + 1
+        end
+        part:SetWidth(partWidth)
+        part.x, part.line = x, line
+        x = x + partWidth + PART_GAP
+        part:Show()
+    end
+    for index = 1, #parts do
+        local part = row.parts[index]
+        part:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", left + part.x, 3 + (line - part.line) * DETAILS_HEIGHT)
+    end
+    for index = #parts + 1, #row.parts do
+        row.parts[index]:Hide()
+    end
+    return #parts > 0 and line * DETAILS_HEIGHT or 0
+end
+
 local function CreateRow()
     local row = CreateFrame("Button", nil, panel.list)
     row:SetHeight(ROW_HEIGHT)
@@ -816,10 +883,7 @@ local function CreateRow()
     row.bg:SetTexture(addonTable.FLAT_TEX)
     row.note = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
     row.note:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-    row.details = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    row.details:SetJustifyH("LEFT")
-    row.details:SetWordWrap(false)
-    row.details:SetHeight(16)
+    row.parts = {}
     row.label = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
     row.label:SetJustifyH("LEFT")
     row.label:SetMaxLines(2)
@@ -915,21 +979,16 @@ local function DrawRow(row, data)
     local labelX = isPickable and indent + 20 or data.header and 26 or data.isWing and 10 or 2
     row.note:SetText(data.note or "")
     row.label:SetText(data.label or "")
-    local details = data.details or nil
-    local rewards = data.GetRewards and data.GetRewards(data.id)
-    if rewards then
-        details = details and details .. "   " .. rewards or rewards
-    end
-    row.details:SetText(details or "")
-    row.label:SetPoint("LEFT", row, "LEFT", labelX, details and DETAILS_HEIGHT / 2 - 1 or 0)
     local rightWidth = data.isWing and JOIN_WIDTH or row.note:GetUnboundedStringWidth()
     local labelWidth = CONTENT_WIDTH - labelX - rightWidth - 12
     row.label:SetWidth(labelWidth)
-    row.details:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", labelX, 3)
-    row.details:SetWidth(labelWidth)
-    row.details:SetTextColor(unpack(addonTable.OAK_COLOR_TEXT_MUTED))
-    row:SetHeight((row.label:GetUnboundedStringWidth() > labelWidth and TALL_ROW_HEIGHT or ROW_HEIGHT)
-        + (details and DETAILS_HEIGHT or 0))
+    local parts = data.GetRewards and data.GetRewards(data.id) or {}
+    if data.details then
+        table.insert(parts, 1, { text = data.details })
+    end
+    local partsHeight = DrawParts(row, parts, labelX, labelWidth)
+    row.label:SetPoint("LEFT", row, "LEFT", labelX, partsHeight > 0 and partsHeight / 2 - 1 or 0)
+    row:SetHeight((row.label:GetUnboundedStringWidth() > labelWidth and TALL_ROW_HEIGHT or ROW_HEIGHT) + partsHeight)
     if isPicked then
         row.bg:SetVertexColor(accent.r, accent.g, accent.b, 0.30)
     elseif data.header then

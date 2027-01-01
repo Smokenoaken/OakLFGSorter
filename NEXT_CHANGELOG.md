@@ -25,5 +25,5 @@ Oak's keybinds have their own section in Blizzard's Keybindings, with new ones f
 Side panels are narrower, and their scroll bars and dropdown lists match the main list
 Added Leave All Queues to the Dungeon Finder and Raid Finder tabs
 Raid Finder lists the newest raid first
-Dungeon Finder, Raid Finder and PvP queues now show the rewards for each activity
+Dungeon Finder, Raid Finder and PvP queues now show the rewards for each activity, with the game's own tooltip for each one
 Each Raid Finder wing has its own Join button, so it is clear that wings are joined one at a time
