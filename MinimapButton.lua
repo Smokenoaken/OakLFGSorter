@@ -223,9 +223,9 @@ local function CreateMinimapButton()
     ring:SetPoint("TOPLEFT")
 
     local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(20, 20)
+    icon:SetSize(24, 24)
     icon:SetPoint("CENTER", button, "CENTER", 0, 0)
-    icon:SetTexture("Interface\\AddOns\\OakLFGSorter\\Media\\icon.png")
+    icon:SetTexture(addonTable.GetOakIcon())
     button.icon = icon
 
     local highlight = button:CreateTexture(nil, "HIGHLIGHT")

@@ -26,6 +26,21 @@ function addonTable.NewLocale(localeName, isDefault)
     return localeTable
 end
 
+-- WoW shrinks large pictures roughly, so the artwork is saved near the size it
+-- is shown at, with a larger copy for screens taller than 1440.
+local function GetOakArt(name, largeName)
+    local _, height = GetPhysicalScreenSize()
+    return "Interface\\AddOns\\OakLFGSorter\\Media\\" .. (height > 1440 and largeName or name)
+end
+
+function addonTable.GetOakIcon()
+    return GetOakArt("icon.png", "icon48.png")
+end
+
+function addonTable.GetOakLogo()
+    return GetOakArt("Logo.tga", "Logo256.tga")
+end
+
 addonTable.L = setmetatable({}, {
     __index = function(_, key)
         local active = addonTable.Locales[currentLocale]

@@ -5816,7 +5816,7 @@ function addonTable.SetupBlizzardLFGHook()
             lfgToggleIcon = lfgToggleBox:CreateTexture(nil, "ARTWORK")
             lfgToggleIcon:SetSize(14, 14)
             lfgToggleIcon:SetPoint("CENTER")
-            lfgToggleIcon:SetTexture("Interface\\AddOns\\OakLFGSorter\\Media\\icon.png")
+            lfgToggleIcon:SetTexture(addonTable.GetOakIcon())
             lfgToggleBox.icon = lfgToggleIcon
 
             lfgToggleBox:SetHighlightTexture(addonTable.FLAT_TEX or "Interface\\Buttons\\WHITE8X8", "ADD")

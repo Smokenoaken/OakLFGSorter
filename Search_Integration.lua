@@ -7,7 +7,6 @@ if not OAK_LFG then
 end
 
 local FLAT_TEX = "Interface\\Buttons\\WHITE8X8"
-local OAK_ICON = "Interface\\AddOns\\OakLFGSorter\\Media\\icon.png"
 local _, playerClass = UnitClass("player")
 local classColor = RAID_CLASS_COLORS[playerClass] or { r = 1, g = 1, b = 1 }
 local pendingSearchPanelAutoOpen = false
@@ -81,7 +80,7 @@ EventFrame:SetScript("OnEvent", function(_, _, loadedAddon)
         local icon = toggleBox:CreateTexture(nil, "ARTWORK")
         icon:SetSize(16, 16)
         icon:SetPoint("CENTER")
-        icon:SetTexture(OAK_ICON)
+        icon:SetTexture(addonTable.GetOakIcon())
 
         toggleBox:SetHighlightTexture(FLAT_TEX, "ADD")
         local highlight = toggleBox:GetHighlightTexture()

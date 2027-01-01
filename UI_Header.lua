@@ -52,7 +52,7 @@ OAK_LFG:SetClampedToScreen(false)
 OAK_LFG:Hide()
 
 if OAK_LFG.PortraitContainer and OAK_LFG.PortraitContainer.portrait then
-    OAK_LFG.PortraitContainer.portrait:SetTexture("Interface\\AddOns\\OakLFGSorter\\Media\\Logo.tga")
+    OAK_LFG.PortraitContainer.portrait:SetTexture(addonTable.GetOakLogo())
 end
 if OAK_LFG.Bg then
     OAK_LFG.Bg:SetAlpha(1.0)
@@ -210,11 +210,6 @@ addonTable.FullTitleText = "OAK LFG Sorter"
 addonTable.CompactTitleText = "OAK LFG"
 OAK_LFG.title:SetTextColor(1.0, 0.82, 0.0)
 OAK_LFG.title:Hide()
-
-local headerLogo = OAK_LFG.PortraitContainer
-if headerLogo then
-    addonTable.HeaderLogo = headerLogo
-end
 
 local controlsRow = CreateFrame("Frame", nil, OAK_LFG)
 addonTable.ControlsRow = controlsRow
