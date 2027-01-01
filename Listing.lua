@@ -242,6 +242,21 @@ local function IsNameEmpty()
     return not (name and name:find("%S"))
 end
 
+-- Whether the name box still holds what the game wrote for the current selection.
+local function HasGeneratedTitle()
+    return borrowed and form.activityID and form.groupID
+        and C_LFGList.DoesEntryTitleMatchPrebuiltTitle(form.activityID, form.groupID, nil, form.playstyle)
+end
+
+-- Has the game write the title, with the dungeon and the level of the player's
+-- key. Like CreateListing, it is only allowed straight from a click.
+local function FillTitle()
+    local info = GetSelectedActivityInfo()
+    if info and form.groupID and UsesGeneratedTitle(info) then
+        C_LFGList.SetEntryTitle(form.activityID, form.groupID, nil, form.playstyle)
+    end
+end
+
 -- "hidden": no choice. "forced": this activity is same-faction only. "free": player's choice.
 local function GetFactionRule()
     local categoryInfo = GetCategoryInfo()
@@ -376,7 +391,7 @@ local function Submit()
     }
 
     if IsNameEmpty() then
-        C_LFGList.SetEntryTitle(form.activityID, form.groupID, nil, form.playstyle)
+        FillTitle()
     end
 
     -- The answer can arrive during the call, so the wait has to start before it.
@@ -509,7 +524,12 @@ end
 
 local function CreateDropdown(getLabel, getOptions, onSelect)
     local button, list = addonTable.CreateSimpleDropdown(panel, CONTENT_WIDTH, getLabel, getOptions, function(id, option)
+        -- A title the player typed stays as it is.
+        local isOurs = IsNameEmpty() or HasGeneratedTitle()
         onSelect(id, option)
+        if isOurs then
+            FillTitle()
+        end
         Refresh()
     end)
     if list then
@@ -873,6 +893,9 @@ function addonTable.ToggleListingPanel()
     form.edit = nil
     form.wasEdit = nil
     ShowPanel()
+    if IsNameEmpty() then
+        FillTitle()
+    end
 end
 
 -- Opens the form with the active listing filled in.

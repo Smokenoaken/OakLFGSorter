@@ -7,3 +7,4 @@ Added Oak's own listing form, so you can create, edit and delist groups in every
 Added Dungeon Finder, Raid Finder and PvP queues inside Oak
 Fixed Oak sending the wrong roles to Blizzard's queues
 Added an option for the LFG eye to open and close Oak
+Listing a keystone now fills in the title with the dungeon and key level
