@@ -34,7 +34,7 @@ local function GetOakArt(name, largeName)
 end
 
 function addonTable.GetOakMinimapIcon()
-    return GetOakArt("MinimapIcon.png", "MinimapIcon64.png")
+    return GetOakArt("icon.png", "icon64.png")
 end
 
 function addonTable.GetOakLogo()
