@@ -16,7 +16,7 @@ local function CreateDataBrokerObject()
         type = "launcher",
         text = "OakLFGSorter",
         label = "OakLFGSorter",
-        icon = addonTable.GetOakIcon(),
+        icon = "Interface\\AddOns\\OakLFGSorter\\Media\\icon.png",
         OnClick = addonTable.ClickMinimapButton,
     })
 

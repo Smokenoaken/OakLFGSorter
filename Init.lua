@@ -33,8 +33,8 @@ local function GetOakArt(name, largeName)
     return "Interface\\AddOns\\OakLFGSorter\\Media\\" .. (height > 1440 and largeName or name)
 end
 
-function addonTable.GetOakIcon()
-    return GetOakArt("icon.png", "icon48.png")
+function addonTable.GetOakMinimapIcon()
+    return GetOakArt("MinimapIcon.png", "MinimapIcon64.png")
 end
 
 function addonTable.GetOakLogo()
