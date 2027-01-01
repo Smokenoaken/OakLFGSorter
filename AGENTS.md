@@ -182,7 +182,7 @@ Teleport lookup takes an instance map ID or a challenge map ID. Always go throug
 - Dungeon and raid queues call `SetLFGDungeon`, `JoinLFG`, `JoinSingleLFG` and the leave functions straight from the click. All lists come from the game.
 - Battleground and rated joins are only accepted from the game's own code. A secure button (the relay) is laid over Oak's button while the mouse is on it and passes the press to Blizzard's hidden buttons. It cannot be placed in combat. Place it by screen position: anchoring it to an Oak frame would make that frame protected.
 - Never load `Blizzard_PVPUI` from addon code. That taints its Join buttons. The relay presses Blizzard's PvP tab instead, once per session.
-- Do not read `LFGLockList` or `LFGEnabledList`; they belong to Blizzard's window. Use `GetLFGLockList()`.
+- Do not read `LFGLockList` or `LFGEnabledList`; they belong to Blizzard's window. Use `C_LFGInfo.GetLFDLockStates()`.
 - `SetLFGRoles` takes leader, tank, healer, damage. `LFG_ROLE_UPDATE` keeps the Quick Sign Up roles in step with the queue roles.
 
 **Unknown**: none of this has been recorded as tested in game yet.

@@ -255,7 +255,10 @@ end
 
 -- One pass over the game's own list, under the headers the game gives it.
 local function AddDungeonSections(rows, wantsFollower)
-    local locks = GetLFGLockList() or {}
+    local hidden = {}
+    for _, lock in ipairs(C_LFGInfo.GetLFDLockStates()) do
+        hidden[lock.lfgID] = lock.hideEntry
+    end
     local header, entries
     local function Flush()
         if header and #entries > 0 then
@@ -275,7 +278,7 @@ local function AddDungeonSections(rows, wantsFollower)
         if id < 0 then
             Flush()
             header, entries = id, {}
-        elseif entries and not (locks[id] and locks[id].hideEntry)
+        elseif entries and not hidden[id]
             and C_LFGInfo.IsLFGFollowerDungeon(id) == wantsFollower
             and select(2, IsLFGDungeonJoinable(id))
         then
