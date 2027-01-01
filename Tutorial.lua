@@ -108,7 +108,7 @@ local TOPICS = {
             text = IS_MODERN and L["These open the Dungeon Finder, the Raid Finder and the PvP queues, all in one panel."]
                 or L["LFG opens the Dungeon Finder and LFR opens the Raid Finder. PvP, further right, opens the PvP queues. All three share one panel."] },
         { title = L["Pick roles and join"], panel = "queue", target = PanelTarget("QueuePanel", "join"),
-            text = L["Choose your roles at the top and check what you want in the list. An arrow opens a section with more to pick from, and Select All picks every dungeon in it. Then click here. Raid wings are joined one at a time, each with its own Join button. Leave All Queues, which appears once you are in a queue, leaves every dungeon and raid queue. PvP queues can't be joined during combat."] },
+            text = L["Choose your roles at the top and check what you want in the list. An arrow opens a section with more to pick from, and Select All picks every dungeon in it. Normal and Heroic dungeons have their own sections. Then click here. Raid wings are joined one at a time, each with its own Join button. Leave All Queues, which appears once you are in a queue, leaves every dungeon and raid queue. PvP queues can't be joined during combat."] },
     } },
     { key = "filters", label = L["Filter and sort the list"], steps = {
         { title = L["Narrow it down"], panel = "filters", target = Target("filters"),

@@ -413,55 +413,65 @@ local function AddHeaderRow(rows, key, label, note, isNoteGreen, selectable, kin
     return openHeaders[key]
 end
 
--- One pass over the game's own list, under the headers the game gives it.
+-- One section per difficulty for specific dungeons and one for follower dungeons. Inside them the
+-- dungeons keep the game's own order and headers.
 local function AddDungeonSections(rows, wantsFollower)
     local kind = wantsFollower and "follower" or "specific"
-    local title = {
-        isTitle = true,
-        label = wantsFollower and LFG_TYPE_FOLLOWER_DUNGEON or SPECIFIC_DUNGEONS,
-        selectable = {},
-        kind = kind,
-    }
     local hidden = {}
     for _, lock in ipairs(C_LFGInfo.GetLFDLockStates()) do
         hidden[lock.lfgID] = lock.hideEntry
     end
-    local header, entries, hasTitle
-    local function Flush()
-        if header and #entries > 0 then
-            if not hasTitle then
-                table.insert(rows, title)
-                hasTitle = true
+
+    local sections, sectionsByName = {}, {}
+    local header
+    for _, id in ipairs(GetLFDChoiceOrder() or {}) do
+        if id < 0 then
+            header = id
+        elseif header and not hidden[id]
+            and C_LFGInfo.IsLFGFollowerDungeon(id) == wantsFollower
+            and select(2, IsLFGDungeonJoinable(id))
+        then
+            local difficultyID = not wantsFollower and select(12, GetLFGDungeonInfo(id)) or 0
+            local name = difficultyID > 0 and GetDifficultyInfo(difficultyID) or ""
+            local section = sectionsByName[name]
+            if not section then
+                section = { name = name, difficultyID = difficultyID, groups = {}, selectable = {} }
+                sectionsByName[name] = section
+                table.insert(sections, section)
             end
-            local pickedCount = 0
-            local selectable = {}
-            for _, id in ipairs(entries) do
-                pickedCount = pickedCount + (picked.dungeon[id] and 1 or 0)
-                if IsLFGDungeonJoinable(id) then
-                    table.insert(selectable, id)
-                    table.insert(title.selectable, id)
-                end
+            local group = section.groups[#section.groups]
+            if not group or group.header ~= header then
+                group = { header = header, ids = {}, selectable = {}, pickedCount = 0 }
+                table.insert(section.groups, group)
             end
-            local note = pickedCount > 0 and L["%d picked"]:format(pickedCount) or L["Dungeons: %d"]:format(#entries)
-            if AddHeaderRow(rows, kind .. header, (GetLFGDungeonInfo(header)), note, false, selectable, kind) then
-                for _, id in ipairs(entries) do
+            table.insert(group.ids, id)
+            group.pickedCount = group.pickedCount + (picked.dungeon[id] and 1 or 0)
+            if IsLFGDungeonJoinable(id) then
+                table.insert(group.selectable, id)
+                table.insert(section.selectable, id)
+            end
+        end
+    end
+    table.sort(sections, function(left, right)
+        return left.difficultyID < right.difficultyID
+    end)
+
+    for _, section in ipairs(sections) do
+        local label = wantsFollower and LFG_TYPE_FOLLOWER_DUNGEON or SPECIFIC_DUNGEONS
+        if section.name ~= "" then
+            label = L["Specific: %s"]:format(section.name)
+        end
+        table.insert(rows, { isTitle = true, label = label, selectable = section.selectable, kind = kind })
+        for _, group in ipairs(section.groups) do
+            local note = group.pickedCount > 0 and L["%d picked"]:format(group.pickedCount) or L["Dungeons: %d"]:format(#group.ids)
+            local key = kind .. section.name .. group.header
+            if AddHeaderRow(rows, key, (GetLFGDungeonInfo(group.header)), note, false, group.selectable, kind) then
+                for _, id in ipairs(group.ids) do
                     AddDungeonRow(rows, id, kind, true)
                 end
             end
         end
     end
-    for _, id in ipairs(GetLFDChoiceOrder() or {}) do
-        if id < 0 then
-            Flush()
-            header, entries = id, {}
-        elseif entries and not hidden[id]
-            and C_LFGInfo.IsLFGFollowerDungeon(id) == wantsFollower
-            and select(2, IsLFGDungeonJoinable(id))
-        then
-            table.insert(entries, id)
-        end
-    end
-    Flush()
 end
 
 local function GetDungeonRows()
