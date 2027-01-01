@@ -745,12 +745,10 @@ function addonTable.ResultPassesBrowserFilters(result, options)
         return false
     end
     if filters.bountifulOnly and result.mode == "delve" then
-        local lookup = addonTable.GetCurrentBountifulDelveLookup and addonTable.GetCurrentBountifulDelveLookup() or nil
-        if type(lookup) == "table" and next(lookup) ~= nil then
-            local delveLabel = result.activityFilterLabel or result.dungeonName or result.activityName
-            if not (addonTable.IsCurrentBountifulDelve and addonTable.IsCurrentBountifulDelve(delveLabel)) then
-                return false
-            end
+        -- Without any known bountiful delve, the map data has not loaded yet.
+        local delveLabel = result.activityFilterLabel or result.dungeonName or result.activityName
+        if addonTable.HasBountifulDelves() and not addonTable.IsCurrentBountifulDelve(delveLabel) then
+            return false
         end
     end
     if not ResultMatchesDifficulty(result, filters.difficulty) then

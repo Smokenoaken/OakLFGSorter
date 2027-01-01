@@ -109,3 +109,10 @@ function addonTable.IsCurrentBountifulDelve(label)
 
     return bountifulDelves[normalized] == true
 end
+
+function addonTable.HasBountifulDelves()
+    if not bountifulDelvesChecked then
+        addonTable.RefreshCurrentBountifulDelves()
+    end
+    return next(bountifulDelves) ~= nil
+end
