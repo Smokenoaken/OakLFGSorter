@@ -37,4 +37,5 @@ MinimapButton.lua
 DataBroker.lua
 Search_Signup.lua
 Blizzard_Settings.lua
+Tutorial.lua
 Search_Integration.lua

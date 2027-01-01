@@ -3206,6 +3206,8 @@ local function OakLFGSorterCommand(msg)
         OAK_LFG:Show()
 
         print("|cFF00FF00Oak LFG Sorter:|r Applicant and search window position, scale, and note settings reset.")
+    elseif msg and msg:lower() == "help" then
+        addonTable.ToggleHelp()
     else
         addonTable.ToggleBrowserWindow()
     end

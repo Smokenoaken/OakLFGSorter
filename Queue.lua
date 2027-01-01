@@ -725,6 +725,7 @@ end
 
 local function CreatePanel()
     panel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
+    addonTable.QueuePanel = panel
     panel:Hide()
     panel:SetSize(PANEL_WIDTH, PANEL_HEIGHT)
     panel:SetFrameLevel(math.max(OAK_LFG:GetFrameLevel() - 1, 0))

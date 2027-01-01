@@ -330,7 +330,7 @@ local NAVIGATION = {
         IsActive = function() return addonTable.GetQueuePanelTab() == nil end,
     },
     {
-        icon = "dungeon", label = L["Dungeons"], tooltip = LOOKING_FOR_DUNGEON_PVEFRAME,
+        icon = "dungeon", helpTarget = "queueFirst", label = L["Dungeons"], tooltip = LOOKING_FOR_DUNGEON_PVEFRAME,
         OnClick = function() addonTable.ToggleQueuePanel("dungeon") end, IsActive = IsQueueTab("dungeon"),
     },
     {
@@ -338,11 +338,11 @@ local NAVIGATION = {
         OnClick = function() addonTable.ToggleQueuePanel("raid") end, IsActive = IsQueueTab("raid"),
     },
     {
-        icon = "pvp", label = L["PvP"], tooltip = PLAYER_V_PLAYER, isPvp = true,
+        icon = "pvp", helpTarget = "queueLast", label = L["PvP"], tooltip = PLAYER_V_PLAYER, isPvp = true,
         OnClick = function() addonTable.ToggleQueuePanel("pvp") end, IsActive = IsQueueTab("pvp"),
     },
     {
-        icon = "keystone", label = L["Mythic+ Short"], tooltip = L["Mythic+ Overview"],
+        icon = "keystone", helpTarget = "mythic", label = L["Mythic+ Short"], tooltip = L["Mythic+ Overview"],
         OnClick = function() addonTable.ToggleMythicPlusPanel() end,
         IsActive = function() return addonTable.MythicPlusPanel and addonTable.MythicPlusPanel:IsShown() end,
     },
@@ -432,6 +432,9 @@ for index, entry in ipairs(NAVIGATION) do
     end)
     if entry.isPvp then
         addonTable.PvpFooterButton = button
+    end
+    if entry.helpTarget then
+        addonTable.HelpTargets[entry.helpTarget] = button
     end
     navButtons[index] = button
 end

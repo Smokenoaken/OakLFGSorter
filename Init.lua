@@ -664,6 +664,9 @@ function addonTable.UpdateAuxPanelAnchors()
     end
 end
 
+-- Controls that Help points at. Each file adds its own.
+addonTable.HelpTargets = {}
+
 -- Only one side panel shows at a time.
 function addonTable.HideSidePanels()
     for _, panel in ipairs(addonTable.SidePanels) do

@@ -706,6 +706,7 @@ quickSignupBar:SetFrameStrata("DIALOG")
 quickSignupBar:SetFrameLevel(OAK_LFG:GetFrameLevel() + 20)
 quickSignupBar:Hide()  -- shown by SetCurrentViewMode("browser")
 addonTable.quickSignupBar = quickSignupBar
+addonTable.HelpTargets.quickSignUp = quickSignupBar
 if addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() == "browser" then
     quickSignupBar:Show()
 end

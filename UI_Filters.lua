@@ -1656,6 +1656,9 @@ if addonTable.IsModernTheme() then
     end)
 end
 
+local helpTargets = addonTable.HelpTargets
+helpTargets.category, helpTargets.refresh, helpTargets.filters = categoryDropdownButton, refreshBtn, toggleFiltersBtn
+
 -- Widths when the Notes column is hidden and the classic window is narrow.
 local COMPACT_WIDTHS = {
     [toggleFiltersBtn] = 54, [refreshBtn] = 58, [delistBtn] = 54, [editListingBtn] = 48, [categoryDropdownButton] = 92,

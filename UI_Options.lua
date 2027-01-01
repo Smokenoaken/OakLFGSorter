@@ -414,6 +414,7 @@ end
 -- Returns the size the controls take.
 function addonTable.BuildOptions(page, left, top)
     page.controls = {}
+    page.controlsByLabel = {}
     local bottom = top
     for index, settings in ipairs(COLUMNS) do
         local x = left + (index - 1) * (COLUMN_WIDTH + COLUMN_GAP)
@@ -422,6 +423,7 @@ function addonTable.BuildOptions(page, left, top)
             if not setting.isModernOnly or addonTable.IsModernTheme() then
                 local control, height = BUILDERS[setting.kind](page, setting, x, y)
                 table.insert(page.controls, control)
+                page.controlsByLabel[setting.label] = control
                 y = y - height
             end
         end

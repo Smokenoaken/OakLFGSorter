@@ -560,6 +560,8 @@ if not IS_MODERN then
         addonTable.ToggleQueuePanel("pvp")
     end)
     addonTable.PvpFooterButton = pvpButton
+    local helpTargets = addonTable.HelpTargets
+    helpTargets.queueFirst, helpTargets.queueLast, helpTargets.mythic = dungeonButton, raidButton, mythicButton
     for _, button in ipairs({ raidButton, dungeonButton, listButton, pvpButton }) do
         table.insert(browserButtons, button)
     end
@@ -1360,6 +1362,15 @@ local function CreateHeader(label, sortKey, column)
     end)
     table.insert(headers, btn)
     return btn
+end
+
+addonTable.HelpTargets.list = scrollFrame
+function addonTable.HelpTargets.GetHeader(sortKey)
+    for _, header in ipairs(headers) do
+        if header.sortKey == sortKey then
+            return header
+        end
+    end
 end
 
 local function GetCurrentNoteColumn()

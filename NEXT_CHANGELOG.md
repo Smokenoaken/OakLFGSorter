@@ -16,3 +16,4 @@ New dungeons, delves, raids, boss counts and dungeon teleports are now picked up
 Added Battlegrounds and Custom (PvP) to the group browser
 Fixed the raid boss count, which showed 9 for every Midnight raid
 Replaced functions that Blizzard is retiring
+Added Help, a menu of short guides to every part of Oak. Open it with the ? in the top right corner or with /sorter help

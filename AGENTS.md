@@ -52,6 +52,7 @@ Browser layouts: default (dungeon, delve, questing), custom, raid, arena, RBG.
 | `DataBroker.lua` | LibDataBroker launcher. Does nothing unless another addon supplies the library |
 | `Search_Signup.lua` | Quick Sign Up bar, role sync, persistent sign-up note, application limit and cooldown |
 | `Blizzard_Settings.lua` | Oak's page in Blizzard's AddOns settings, made with `BuildOptions` |
+| `Tutorial.lua` | Help: short topics that outline the real controls. Files register those controls in `addonTable.HelpTargets`. When a feature changes, change its topic too |
 | `Search_Integration.lua` | Auto-open hook and toggle on Blizzard's search panel |
 | `Bindings.xml` | Toggle-browser key binding |
 
@@ -161,20 +162,6 @@ Still typed in by hand:
 
 Always look up a teleport through `addonTable.GetDungeonTeleportSpellID(mapID)`. It takes an instance map ID or a challenge map ID. If a teleport fails, check the ID mapping and whether the character knows the spell before changing the button.
 
----|---|
-| Fallback dungeon names, including ruRU and koKR | `Search_Config.lua` |
-| Delve names and delve zone map IDs | `Search_Config.lua` |
-| A second copy of the delve names | `GetListingMode` in `Core.lua` |
-| Raid boss counts | `KNOWN_RAID_BOSS_COUNTS` in `Core.lua` |
-| Mythic+ score values per season (unknown seasons use the newest entry) | `GetMythicPlusScoreTargets` in `Core.lua` |
-| Teleport spell IDs, by instance map ID | `DUNGEON_TELEPORT_FALLBACKS` in `Init.lua` |
-| Dungeon abbreviations (English names only) | `Party_Keys.lua` |
-| Spec IDs | `KNOWN_SPEC_IDS` in `UI_Rows.lua` |
-
-The dungeon filter list itself comes from `C_ChallengeMode.GetMapTable()`, so it follows the season on its own.
-
-Teleport lookup takes an instance map ID or a challenge map ID. Always go through `addonTable.GetDungeonTeleportSpellID(mapID)`. If a teleport fails, check the ID mapping and whether the character knows the spell before changing the button.
-
 ---
 
 ## Listing a group
@@ -235,7 +222,7 @@ Column positions are the constants near the top half of `UI_Rows.lua` (`C_*` app
 - Put user-facing text in `Locales/enUS.lua` and use `L["..."]`. Missing translations fall back to English.
 
 ### Commands
-- `/sorter`, `/oaklfg`, `/lfg`, `/sorterclassic`: toggle the window. Add `reset` to reset position, scale and notes.
+- `/sorter`, `/oaklfg`, `/lfg`, `/sorterclassic`: toggle the window. Add `reset` to reset position, scale and notes, or `help` to open Help.
 - `/sorterpvpdebug`: print the raw PvP rating of the first PvP result.
 
 ### Optional addons
