@@ -24,6 +24,7 @@ local TALL_ROW_HEIGHT = 36
 -- Added for the line with progress and rewards under the name.
 local DETAILS_HEIGHT = 18
 local JOIN_WIDTH = 54
+local ENLISTMENT_BONUS_SPELL = BATTLEGROUND_ENLISTMENT_BONUS
 local ROLES = { "TANK", "HEALER", "DAMAGER" }
 local MAX_ROLE_SHORTAGE = 3
 
@@ -316,6 +317,55 @@ local function GetRewardText(id)
     end
 end
 
+local function AddCurrencyReward(icons, lines, currencyID, amount)
+    local info = amount and amount > 0 and C_CurrencyInfo.GetCurrencyInfo(currencyID)
+    if info then
+        AddItemReward(icons, lines, info.name, info.iconFileID, amount, "currency", currencyID, info.quality)
+    end
+end
+
+-- The same, from what the game's PvP reward functions return.
+local function GetPvpRewardText(hasEnlistmentBonus, honor, xp, items, currencies, shortage)
+    local icons, lines = {}, {}
+    -- Below the top level, PvP pays experience and no honor is shown.
+    if xp and xp > 0 then
+        AddMoneyAndXP(icons, lines, 0, xp)
+    else
+        AddCurrencyReward(icons, lines, Constants.CurrencyConsts.HONOR_CURRENCY_ID, honor)
+    end
+    for _, reward in ipairs(currencies or {}) do
+        AddCurrencyReward(icons, lines, reward.id, reward.quantity)
+    end
+    for _, reward in ipairs(items or {}) do
+        AddItemReward(icons, lines, reward.name, reward.texture, reward.quantity, "item", reward.id, C_Item.GetItemQualityByID(reward.id))
+    end
+
+    if hasEnlistmentBonus then
+        table.insert(icons, ("|T%s:16:16|t"):format(C_Spell.GetSpellTexture(ENLISTMENT_BONUS_SPELL) or QUESTION_MARK_ICON))
+        table.insert(lines, "|cffffd100" .. (C_Spell.GetSpellName(ENLISTMENT_BONUS_SPELL) or "") .. "|r")
+    end
+    if shortage then
+        local available = { C_LFGList.GetAvailableRoles() }
+        local roleIcons, roleNames = {}, {}
+        for index, role in ipairs(ROLES) do
+            if available[index] and tContains(shortage.validRoles, role) then
+                table.insert(roleIcons, CreateAtlasMarkup(GetMicroIconForRole(role), 14, 14))
+                table.insert(roleNames, _G[role])
+            end
+        end
+        if #roleNames > 0 then
+            local itemID = shortage.rewardItemID
+            local bonusIcons = { table.concat(roleIcons) }
+            table.insert(lines, "|cffffd100" .. L["Bonus: %s"]:format(table.concat(roleNames, ", ")) .. "|r")
+            AddItemReward(bonusIcons, lines, C_Item.GetItemNameByID(itemID), C_Item.GetItemIconByID(itemID), 1, "item", itemID, C_Item.GetItemQualityByID(itemID))
+            table.insert(icons, L["Bonus: %s"]:format(table.concat(bonusIcons, " ")))
+        end
+    end
+    if #icons > 0 then
+        return table.concat(icons, "  "), table.concat(lines, "\n")
+    end
+end
+
 -- Dungeon Finder ------------------------------------------------------------
 
 local function AddDungeonRow(rows, id, kind, indent)
@@ -329,7 +379,7 @@ local function AddDungeonRow(rows, id, kind, indent)
         label = (GetLFGDungeonInfo(id)),
         indent = indent,
         isSingle = kind == "random",
-        hasRewards = true,
+        GetRewards = GetRewardText,
         isLocked = not isJoinableByAll,
         tooltip = not isJoinableByAll and LFGConstructDeclinedMessage(id) or nil,
     })
@@ -471,7 +521,7 @@ local function GetRaidRows()
                 isWing = true,
                 isQueued = isQueued,
                 details = isQueued and "|cff66ff66" .. L["In queue"] .. "|r" or kills and L["Bosses: %s"]:format(kills),
-                hasRewards = true,
+                GetRewards = GetRewardText,
                 isLocked = not isJoinableByAll,
                 -- Once a group is found, the wing is left from the game's own popup.
                 canPress = isJoinableByAll and not block and mode ~= "proposal" and mode ~= "listed"
@@ -518,23 +568,30 @@ end
 
 -- PvP -----------------------------------------------------------------------
 
+local function GetBrawlRewards(info)
+    if not info.shouldHideRewardIcon then
+        return C_PvP.GetBrawlRewards(info.brawlType)
+    end
+end
+
 -- button: its name on Blizzard's page. bracket: index for GetPersonalRatedInfo.
+-- GetRewards: the game's reward function. bonus: which result of the enlistment check applies.
 local PVP_MODES = {
     { header = "casual", label = L["Quick Match"] },
-    { id = "randomBG", page = "quick", button = "RandomBGButton", label = RANDOM_BATTLEGROUNDS, GetInfo = function() return C_PvP.GetRandomBGInfo() end },
-    { id = "epicBG", page = "quick", button = "RandomEpicBGButton", label = RANDOM_EPIC_BATTLEGROUND, GetInfo = function() return C_PvP.GetRandomEpicBGInfo() end },
-    { id = "skirmish", page = "quick", button = "Arena1Button", label = SKIRMISH },
-    { id = "brawl", page = "quick", button = "BrawlButton", isOptional = true, GetInfo = function() return C_PvP.GetAvailableBrawlInfo() end },
-    { id = "specialBrawl", page = "quick", button = "BrawlButton2", isOptional = true, GetInfo = function() return C_PvP.GetSpecialEventBrawlInfo() end },
+    { id = "randomBG", page = "quick", button = "RandomBGButton", label = RANDOM_BATTLEGROUNDS, GetInfo = C_PvP.GetRandomBGInfo, GetRewards = C_PvP.GetRandomBGRewards, bonus = 1 },
+    { id = "epicBG", page = "quick", button = "RandomEpicBGButton", label = RANDOM_EPIC_BATTLEGROUND, GetInfo = C_PvP.GetRandomEpicBGInfo, GetRewards = C_PvP.GetRandomEpicBGRewards },
+    { id = "skirmish", page = "quick", button = "Arena1Button", label = SKIRMISH, GetRewards = C_PvP.GetArenaSkirmishRewards },
+    { id = "brawl", page = "quick", button = "BrawlButton", isOptional = true, GetInfo = C_PvP.GetAvailableBrawlInfo, GetRewards = GetBrawlRewards, bonus = 2 },
+    { id = "specialBrawl", page = "quick", button = "BrawlButton2", isOptional = true, GetInfo = C_PvP.GetSpecialEventBrawlInfo, GetRewards = GetBrawlRewards, bonus = 2 },
     { header = "rated", label = L["Rated"] },
-    { id = "shuffle", page = "rated", button = "RatedSoloShuffle", label = PVP_RATED_SOLO_SHUFFLE, bracket = 7 },
-    { id = "blitz", page = "rated", button = "RatedBGBlitz", label = PVP_RATED_BG_BLITZ, bracket = 9 },
-    { id = "2v2", page = "rated", button = "Arena2v2", label = ARENA_BATTLES_2V2, bracket = 1 },
-    { id = "3v3", page = "rated", button = "Arena3v3", label = ARENA_BATTLES_3V3, bracket = 2 },
-    { id = "ratedBG", page = "rated", button = "RatedBG", label = PVP_RATED_BATTLEGROUNDS, bracket = 4 },
+    { id = "shuffle", page = "rated", button = "RatedSoloShuffle", label = PVP_RATED_SOLO_SHUFFLE, bracket = 7, GetRewards = C_PvP.GetRatedSoloShuffleRewards },
+    { id = "blitz", page = "rated", button = "RatedBGBlitz", label = PVP_RATED_BG_BLITZ, bracket = 9, GetRewards = C_PvP.GetRatedSoloRBGRewards },
+    { id = "2v2", page = "rated", button = "Arena2v2", label = ARENA_BATTLES_2V2, bracket = 1, GetRewards = function() return C_PvP.GetArenaRewards(2) end },
+    { id = "3v3", page = "rated", button = "Arena3v3", label = ARENA_BATTLES_3V3, bracket = 2, GetRewards = function() return C_PvP.GetArenaRewards(3) end },
+    { id = "ratedBG", page = "rated", button = "RatedBG", label = PVP_RATED_BATTLEGROUNDS, bracket = 4, GetRewards = C_PvP.GetRatedBGRewards },
     { header = "training", label = L["Training Grounds"], page = "training" },
-    { id = "trainingBG", page = "training", button = "RandomTrainingGroundBGButton", label = RANDOM_TRAINING_GROUNDS_BATTLEGROUNDS_LABEL },
-    { id = "trainingArena", page = "training", button = "RandomTrainingGroundArenaButton", label = RANDOM_TRAINING_GROUNDS_ARENAS_LABEL },
+    { id = "trainingBG", page = "training", button = "RandomTrainingGroundBGButton", label = RANDOM_TRAINING_GROUNDS_BATTLEGROUNDS_LABEL, GetRewards = C_PvP.GetRandomTrainingGroundBGRewards },
+    { id = "trainingArena", page = "training", button = "RandomTrainingGroundArenaButton", label = RANDOM_TRAINING_GROUNDS_ARENAS_LABEL, GetRewards = C_PvP.GetRandomTrainingGroundArenaRewards },
 }
 
 local function GetPvpRows()
@@ -553,6 +610,10 @@ local function GetPvpRows()
                 note = rating and rating > 0 and tostring(rating) or nil,
                 indent = true,
                 isSingle = true,
+                GetRewards = function()
+                    local hasBonus = mode.bonus and select(mode.bonus, C_PvP.IsBattlegroundEnlistmentBonusActive())
+                    return GetPvpRewardText(hasBonus, mode.GetRewards(info))
+                end,
                 isLocked = info and not info.canQueue,
                 tooltip = info and not info.canQueue and info.minLevel and FEATURE_BECOMES_AVAILABLE_AT_LEVEL:format(info.minLevel) or nil,
             })
@@ -802,7 +863,7 @@ local function CreateRow()
     end)
     row:SetScript("OnEnter", function(self)
         local data = self.data
-        local rewards = data.hasRewards and select(2, GetRewardText(data.id))
+        local rewards = data.GetRewards and select(2, data.GetRewards(data.id))
         local hasTooltip = data.tooltip and data.tooltip ~= ""
         if rewards or hasTooltip then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -855,7 +916,7 @@ local function DrawRow(row, data)
     row.note:SetText(data.note or "")
     row.label:SetText(data.label or "")
     local details = data.details or nil
-    local rewards = data.hasRewards and GetRewardText(data.id)
+    local rewards = data.GetRewards and data.GetRewards(data.id)
     if rewards then
         details = details and details .. "   " .. rewards or rewards
     end
@@ -1062,6 +1123,7 @@ local function CreatePanel()
         RequestLFDPlayerLockInfo()
         RequestLFDPartyLockInfo()
         RequestRatedInfo()
+        RequestPVPRewards()
         addonTable.UpdateAuxPanelAnchors()
         Refresh()
         -- Only the clock needs a timer, and only while the panel is open.
@@ -1074,7 +1136,7 @@ local function CreatePanel()
     for _, event in ipairs({
         "LFG_UPDATE", "LFG_LOCK_INFO_RECEIVED", "LFG_UPDATE_RANDOM_INFO", "LFG_ROLE_UPDATE", "LFG_PROPOSAL_UPDATE",
         "LFG_ROLE_CHECK_HIDE", "LFG_LIST_ACTIVE_ENTRY_UPDATE", "GROUP_ROSTER_UPDATE", "UPDATE_BATTLEFIELD_STATUS",
-        "PVP_RATED_STATS_UPDATE", "PVP_ROLE_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+        "PVP_RATED_STATS_UPDATE", "PVP_REWARDS_UPDATE", "PVP_ROLE_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
     }) do
         panel:RegisterEvent(event)
     end
