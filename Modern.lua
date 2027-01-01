@@ -325,7 +325,7 @@ end
 
 local NAVIGATION = {
     {
-        icon = "groups", label = L["Groups"], tooltip = PREMADE_GROUPS or L["Groups"],
+        icon = "groups", helpTarget = "navFirst", label = L["Groups"], tooltip = PREMADE_GROUPS or L["Groups"],
         OnClick = function() addonTable.HideSidePanels() end,
         IsActive = function() return addonTable.GetQueuePanelTab() == nil end,
     },
@@ -347,12 +347,12 @@ local NAVIGATION = {
         IsActive = function() return addonTable.MythicPlusPanel and addonTable.MythicPlusPanel:IsShown() end,
     },
     {
-        icon = "options", label = L["Options"], tooltip = L["Options"], isBottom = true,
+        icon = "options", helpTarget = "navOptions", label = L["Options"], tooltip = L["Options"], isBottom = true,
         OnClick = function() addonTable.ToggleOptionsPanel() end,
         IsActive = function() return addonTable.OptionsPanel and addonTable.OptionsPanel:IsShown() end,
     },
     {
-        icon = "heart", label = L["Links"], tooltip = L["Supporters & Links"], isBottom = true,
+        icon = "heart", helpTarget = "navLinks", label = L["Links"], tooltip = L["Supporters & Links"], isBottom = true,
         OnClick = function() addonTable.ToggleSupportersPanel() end,
         IsActive = function() return addonTable.SupportersPanel and addonTable.SupportersPanel:IsShown() end,
     },

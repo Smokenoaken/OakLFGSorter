@@ -1638,6 +1638,7 @@ if addonTable.IsModernTheme() then
 
     local listButton = addonTable.CreateFlatButton(headerControlsParent, START_A_GROUP, 110)
     addonTable.TopBarListButton = listButton
+    addonTable.HelpTargets.startGroup = listButton
     addonTable.SetButtonPrimary(listButton)
     addonTable.SetButtonIcon(listButton, "plus")
     listButton:SetAutoWidth(90, 170, 20)

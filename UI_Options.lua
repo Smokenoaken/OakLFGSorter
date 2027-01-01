@@ -34,6 +34,22 @@ local function FormatPercent(value)
     return string.format("%d%%", value * 100 + 0.5)
 end
 
+StaticPopupDialogs["OAK_LFG_CHANGE_THEME"] = {
+    text = L["Switch Oak to the %s theme?\n\nThis reloads your interface. Anything you're typing will be lost."],
+    button1 = L["Switch and Reload"],
+    button2 = CANCEL,
+    OnAccept = function(_, theme) addonTable.SetThemeMode(theme) end,
+    timeout = 0,
+    whileDead = 1,
+    hideOnEscape = 1,
+}
+
+local function AskToChangeTheme(theme)
+    if theme ~= addonTable.GetThemeMode() then
+        StaticPopup_Show("OAK_LFG_CHANGE_THEME", FindLabel(addonTable.ThemeModes, theme), nil, theme)
+    end
+end
+
 local MYTHIC_SIDES = {
     { id = "RIGHT", label = L["Right of Oak"] },
     { id = "LEFT", label = L["Left of Oak"] },
@@ -123,15 +139,15 @@ local COLUMNS = {
                 addonTable.UpdateAuxPanelAnchors()
             end,
         },
-        { kind = "keybind", label = L["Browser Keybind"], tooltip = L["Assign or replace Oak's browser toggle binding."] },
+        { kind = "keybind", label = L["Browser Keybind"], tooltip = L["Sets the key that opens and closes Oak. Blizzard's Keybindings has more, in the OAK LFG Sorter section."] },
     },
     {
         { kind = "heading", label = L["Appearance"] },
         {
-            kind = "dropdown", label = L["Theme"], tooltip = L["Changing the theme reloads your interface."],
+            kind = "dropdown", label = L["Theme"], tooltip = L["Changing the theme reloads your interface. Oak asks first."],
             GetText = function() return addonTable.GetThemeModeLabel() end,
             GetOptions = function() return addonTable.ThemeModes end,
-            Set = function(id) addonTable.SetThemeMode(id) end,
+            Set = AskToChangeTheme,
         },
         {
             kind = "dropdown", label = L["Modern Style"], isModernOnly = true,

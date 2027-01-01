@@ -1,5 +1,7 @@
 local _, addonTable = ...
 
+local L = addonTable.L
+
 local minimapButton
 local combatQueueFrame
 local pendingOpenAfterCombat = false
@@ -121,6 +123,39 @@ local function ToggleOakBrowser()
     OpenOakBrowser()
 end
 addonTable.ToggleBrowserWindow = ToggleOakBrowser
+
+-- Key bindings (Bindings.xml). They have their own section in Blizzard's Keybindings.
+BINDING_HEADER_OAKLFGSORTER = L["OAK LFG Sorter"]
+BINDING_NAME_OAKLFGSORTER_TOGGLEBROWSER = L["Open or Close Oak"]
+BINDING_NAME_OAKLFGSORTER_LISTING = START_A_GROUP
+BINDING_NAME_OAKLFGSORTER_DUNGEONFINDER = LOOKING_FOR_DUNGEON_PVEFRAME
+BINDING_NAME_OAKLFGSORTER_RAIDFINDER = RAID_FINDER_PVEFRAME
+BINDING_NAME_OAKLFGSORTER_PVP = L["PvP Queues"]
+
+-- Opens Oak first when it is closed. In combat Oak opens afterwards, without the panel.
+local function EnsureOakIsOpen()
+    if not addonTable.OAK_LFG:IsShown() then
+        addonTable.HideSidePanels()
+        OpenOakBrowser()
+    end
+    return addonTable.OAK_LFG:IsShown()
+end
+
+function OakLFGSorter_ToggleQueue(tab)
+    if EnsureOakIsOpen() then
+        addonTable.ToggleQueuePanel(tab)
+    end
+end
+
+function OakLFGSorter_ToggleListing()
+    if EnsureOakIsOpen() then
+        if C_LFGList.HasActiveEntryInfo() then
+            addonTable.EditCurrentListing()
+        else
+            addonTable.ToggleListingPanel()
+        end
+    end
+end
 
 local function OpenOakOptions()
     if IsGroupFinderInteractionBlocked() then

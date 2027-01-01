@@ -52,9 +52,9 @@ Browser layouts: default (dungeon, delve, questing), custom, raid, arena, RBG.
 | `DataBroker.lua` | LibDataBroker launcher. Does nothing unless another addon supplies the library |
 | `Search_Signup.lua` | Quick Sign Up bar, role sync, persistent sign-up note, application limit and cooldown |
 | `Blizzard_Settings.lua` | Oak's page in Blizzard's AddOns settings, made with `BuildOptions` |
-| `Tutorial.lua` | Help: short topics that outline the real controls. Files register those controls in `addonTable.HelpTargets`. When a feature changes, change its topic too |
+| `Tutorial.lua` | Help: short topics that outline the real controls. Files register those controls in `addonTable.HelpTargets`. Each theme has its own window tour, and Help opens once by itself in each. When a feature changes, change its topic too |
 | `Search_Integration.lua` | Auto-open hook and toggle on Blizzard's search panel |
-| `Bindings.xml` | Toggle-browser key binding |
+| `Bindings.xml` | Key bindings: toggle Oak, the listing form and the three queues. Their functions and names are in `MinimapButton.lua`. Renaming a binding loses the keys players set |
 
 Load order comes from the `.toc` and matters: several files return early if `addonTable.OAK_LFG` does not exist yet. Files share state only through `addonTable`.
 
@@ -88,7 +88,7 @@ For the fields on a search result, read the `entry` table in `FetchSearchResultD
 
 Use the accessors in `Init.lua` (`GetCharacterDB`, `GetCharacterBrowserFilters` and so on). `BrowserFilterState()` in `UI_Filters.lua` fills in missing browser filter fields each time it is called, so add new ones there.
 
-**Load order.** The `.toc` sets `LoadSavedVariablesFirst`, so the saved tables exist before Oak's files run. That is why files can choose a theme's layout while they load, and why changing the theme reloads the interface. Without that line, file-scope defaults would be overwritten and stored tables would point at the wrong copy.
+**Load order.** The `.toc` sets `LoadSavedVariablesFirst`, so the saved tables exist before Oak's files run. That is why files can choose a theme's layout while they load, and why changing the theme reloads the interface. Oak asks before it does (`UI_Options.lua`). Without that line, file-scope defaults would be overwritten and stored tables would point at the wrong copy.
 
 ---
 
@@ -174,6 +174,7 @@ Always look up a teleport through `addonTable.GetDungeonTeleportSpellID(mapID)`.
 - `generalPlaystyle` is required. A listing that only sets the old `playstyle` is refused.
 - Changing the cross-faction setting means removing and creating the listing again, as Blizzard's form does.
 - Categories, groups and difficulties all come from `C_LFGList`, so new ones appear without an update.
+- Every dropdown shows its name beside it. The last playstyle is kept in `OakLFGSorterDB.listingPlaystyle` and starts at Fun (Relaxed).
 
 **Unknown**: none of this has been recorded as tested in game yet. Test every category, and accounts that may not type a title (no authenticator), before relying on it.
 

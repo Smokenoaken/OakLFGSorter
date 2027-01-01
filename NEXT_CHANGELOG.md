@@ -17,3 +17,8 @@ Added Battlegrounds and Custom (PvP) to the group browser
 Fixed the raid boss count, which showed 9 for every Midnight raid
 Replaced functions that Blizzard is retiring
 Added Help, a menu of short guides to every part of Oak. Open it with the ? in the top right corner or with /sorter help
+The listing form remembers your last playstyle and shows what each dropdown is for
+The Dungeon Finder list now has clear sections for random, specific and follower dungeons, with boxes to tick and a count of what you picked
+Oak asks before it reloads your interface for a theme change
+Help has a tour of the window for each theme, and opens once by itself in both
+Oak's keybinds have their own section in Blizzard's Keybindings, with new ones for Start a Group, Dungeon Finder, Raid Finder and PvP

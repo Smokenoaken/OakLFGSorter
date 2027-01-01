@@ -562,6 +562,8 @@ if not IS_MODERN then
     addonTable.PvpFooterButton = pvpButton
     local helpTargets = addonTable.HelpTargets
     helpTargets.queueFirst, helpTargets.queueLast, helpTargets.mythic = dungeonButton, raidButton, mythicButton
+    helpTargets.footerFirst, helpTargets.footerLast = dungeonButton, pvpButton
+    helpTargets.startGroup = listButton
     for _, button in ipairs({ raidButton, dungeonButton, listButton, pvpButton }) do
         table.insert(browserButtons, button)
     end

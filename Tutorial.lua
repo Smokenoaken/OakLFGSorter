@@ -20,6 +20,7 @@ local ROW_GAP = 32
 -- Help never searches, lists, queues or signs up by itself. An outline belongs
 -- to the frame it surrounds, so it disappears when that frame is hidden.
 local targets = addonTable.HelpTargets
+local IS_MODERN = addonTable.IsModernTheme()
 
 local function Target(first, last)
     return function()
@@ -58,7 +59,30 @@ local PANELS = {
     },
 }
 
+-- The two themes keep their buttons in different places, so each has its own tour
+-- of the window, and a few steps are worded for the theme in use.
+local WINDOW_TOPIC = IS_MODERN and {
+    key = "window", label = L["Find your way around"], steps = {
+        { title = L["Everything is on the left"], target = Target("navFirst", "mythic"),
+            text = L["Groups is the list you browse. The others open the dungeon, raid and PvP queues and your Mythic+ overview beside the window."] },
+        { title = L["Links and options"], target = Target("navLinks", "navOptions"),
+            text = L["Links has Oak's community pages and supporters. Options changes how Oak looks and works. The same options are in Blizzard's settings, under AddOns."] },
+        { title = L["Work the list"], target = Target("category", "filters"),
+            text = L["Choose a category, search again with Refresh, and narrow the list with Filters. Start a Group is on the right."] },
+    },
+} or {
+    key = "windowClassic", label = L["Find your way around"], steps = {
+        { title = L["Work the list"], target = Target("category", "filters"),
+            text = L["Choose a category, search again with Refresh, and narrow the list with Filters."] },
+        { title = L["Everything else is down here"], target = Target("footerFirst", "footerLast"),
+            text = L["LFG is the Dungeon Finder and LFR the Raid Finder. M+ shows your season, the gear opens Options, List starts your own group, and PvP opens the PvP queues."] },
+        { title = L["Move and resize"], target = function() return OAK_LFG.TitleContainer end,
+            text = L["Drag the top of the window to move it, and the bottom right corner to resize it. Side panels open beside it and move along."] },
+    },
+}
+
 local TOPICS = {
+    WINDOW_TOPIC,
     { key = "join", label = L["Find a group to join"], steps = {
         { title = L["Choose what to run"], target = Target("category", "refresh"),
             text = L["Pick a category here: dungeons, raids, delves, PvP and more. Refresh searches again. The game only allows a search when you click, so Oak never does it for you."] },
@@ -70,8 +94,10 @@ local TOPICS = {
             text = L["Turn on Quick Sign Up and pick your roles to skip Blizzard's sign-up window. Hold Shift when you click if you want that window for one group."] },
     } },
     { key = "list", label = L["Start your own group"], steps = {
+        { title = L["Open the form"], target = Target("startGroup"),
+            text = L["This button opens Oak's listing form beside the window. It starts on the category you're browsing."] },
         { title = L["Say what you're running"], panel = "listing", target = PanelTarget("ListingPanel", "category", "playstyle"),
-            text = L["Pick the category, the activity and a playstyle. With a keystone in your bags, Oak picks its dungeon and the game writes the title for you."] },
+            text = L["Pick the category, the activity and a playstyle. Oak remembers your last playstyle. With a keystone in your bags, Oak picks its dungeon and the game writes the title for you."] },
         { title = L["Add the details"], panel = "listing", target = PanelTarget("ListingPanel", "nameHost", "descriptionHost"),
             text = L["Type a title and details here. The game doesn't let addons write these for you, apart from the keystone title."] },
         { title = L["List it"], panel = "listing", target = PanelTarget("ListingPanel", "submit"),
@@ -79,9 +105,10 @@ local TOPICS = {
     } },
     { key = "queue", label = L["Queue for dungeons, raids and PvP"], steps = {
         { title = L["Open the queues"], target = Target("queueFirst", "queueLast"),
-            text = L["These open the Dungeon Finder, the Raid Finder and the PvP queues, all in one panel."] },
+            text = IS_MODERN and L["These open the Dungeon Finder, the Raid Finder and the PvP queues, all in one panel."]
+                or L["LFG opens the Dungeon Finder and LFR opens the Raid Finder. PvP, further right, opens the PvP queues. All three share one panel."] },
         { title = L["Pick roles and join"], panel = "queue", target = PanelTarget("QueuePanel", "join"),
-            text = L["Choose your roles at the top, pick from the list, then click here. The same button leaves the queue. PvP queues can't be joined during combat."] },
+            text = L["Choose your roles at the top and check what you want in the list. An arrow opens a section with more to pick from. Then click here. The same button leaves the queue. PvP queues can't be joined during combat."] },
     } },
     { key = "filters", label = L["Filter and sort the list"], steps = {
         { title = L["Narrow it down"], panel = "filters", target = Target("filters"),
@@ -99,7 +126,7 @@ local TOPICS = {
     } },
     { key = "options", label = L["Make Oak your own"], steps = {
         { title = L["Pick a look"], panel = "options", target = OptionTarget(L["Theme"]),
-            text = L["Choose the modern or the classic theme. Modern also has several styles and accent colors. Changing the theme reloads your interface."] },
+            text = L["Choose the modern or the classic theme. Modern also has several styles and accent colors. Changing the theme reloads your interface, and Oak asks before it does."] },
         { title = L["Set the size"], panel = "options", target = OptionTarget(L["Scale"]),
             text = L["Scale makes everything bigger or smaller. You can also drag the bottom corner of the window to resize it."] },
         { title = L["Open Oak your way"], panel = "options", target = OptionTarget(L["LFG Eye Opens Oak"]),
@@ -301,7 +328,7 @@ button.text = button:CreateFontString(nil, "OVERLAY", "SorterClassic_FontLarge")
 button.text:SetPoint("CENTER")
 button.text:SetText("?")
 button.text:SetTextColor(0.75, 0.75, 0.75)
-if addonTable.IsModernTheme() then
+if IS_MODERN then
     button:SetPoint("TOPRIGHT", OAK_LFG, "TOPRIGHT", -34, -8)
 else
     button:SetPoint("RIGHT", OAK_LFG.CloseButton, "LEFT", -2, 0)
@@ -320,10 +347,12 @@ button:SetScript("OnLeave", function(self)
 end)
 button:SetScript("OnClick", addonTable.ToggleHelp)
 
--- Help introduces itself once, the first time the window opens in a calm moment.
+-- Help introduces itself once in each theme, the first time the window opens in a
+-- calm moment.
+local SEEN_KEY = IS_MODERN and "helpSeen" or "helpSeenClassic"
 OAK_LFG:HookScript("OnShow", function()
-    if not OakLFGSorterDB.helpSeen and not InCombatLockdown() and not addonTable.IsInInstance() then
-        OakLFGSorterDB.helpSeen = true
+    if not OakLFGSorterDB[SEEN_KEY] and not InCombatLockdown() and not addonTable.IsInInstance() then
+        OakLFGSorterDB[SEEN_KEY] = true
         C_Timer.After(0.5, function()
             if OAK_LFG:IsShown() and not (help and help:IsShown()) then
                 addonTable.ToggleHelp()

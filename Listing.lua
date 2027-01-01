@@ -16,7 +16,10 @@ end
 local PANEL_WIDTH = 330
 local PADDING = 20
 local CONTENT_WIDTH = PANEL_WIDTH - (PADDING * 2)
+-- Dropdowns carry their name on the left, so each one is clear before it is opened.
+local CAPTION_WIDTH = 88
 local DUNGEON_CATEGORY_ID = 2
+local TARGET_CAPTIONS = { [DUNGEON_CATEGORY_ID] = L["Dungeon"], [3] = L["Raid"], [121] = L["Delve"] }
 local CREATE_TIMEOUT = 10
 
 local LFGListFilter = Enum.LFGListFilter
@@ -522,8 +525,8 @@ local function CreateLabel(text)
     return label
 end
 
-local function CreateDropdown(getLabel, getOptions, onSelect)
-    local button, list = addonTable.CreateSimpleDropdown(panel, CONTENT_WIDTH, getLabel, getOptions, function(id, option)
+local function CreateDropdown(caption, getLabel, getOptions, onSelect)
+    local button, list = addonTable.CreateSimpleDropdown(panel, CONTENT_WIDTH - CAPTION_WIDTH, getLabel, getOptions, function(id, option)
         -- A title the player typed stays as it is.
         local isOurs = IsNameEmpty() or HasGeneratedTitle()
         onSelect(id, option)
@@ -542,6 +545,13 @@ local function CreateDropdown(getLabel, getOptions, onSelect)
             end
         end)
     end
+    button.caption = button:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
+    button.caption:SetPoint("LEFT", button, "LEFT", -CAPTION_WIDTH, 0)
+    button.caption:SetWidth(CAPTION_WIDTH - 6)
+    button.caption:SetJustifyH("LEFT")
+    button.caption:SetWordWrap(false)
+    button.caption:SetText(caption)
+    table.insert(panel.labels, button.caption)
     return button
 end
 
@@ -648,13 +658,13 @@ local function CreatePanel()
 
     panel.title = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontLarge")
 
-    panel.category = CreateDropdown(function()
+    panel.category = CreateDropdown(CATEGORY, function()
         return form.category and form.category.label or CATEGORY
     end, GetListingCategories, function(_, option)
         SelectCategory(option)
     end)
 
-    panel.target = CreateDropdown(function()
+    panel.target = CreateDropdown(L["Activity"], function()
         local groupName = form.groupID and form.groupID ~= 0 and C_LFGList.GetActivityGroupInfo(form.groupID)
         local info = GetSelectedActivityInfo()
         return groupName or info and info.shortName or NONE
@@ -663,12 +673,12 @@ local function CreatePanel()
             or FindBestActivity(form.category.categoryID, option.groupID, GetCategoryFilters()))
     end)
 
-    panel.difficulty = CreateDropdown(function()
+    panel.difficulty = CreateDropdown(L["Difficulty"], function()
         local info = GetSelectedActivityInfo()
         return info and info.shortName or NONE
     end, GetDifficultyOptions, SelectActivity)
 
-    panel.playstyle = CreateDropdown(GetPlaystyleLabel, function()
+    panel.playstyle = CreateDropdown(L["Playstyle"], GetPlaystyleLabel, function()
         return PLAYSTYLES
     end, function(id)
         form.playstyle = id
@@ -689,9 +699,7 @@ local function CreatePanel()
     end
 
     if LFGVoiceChatUtil then
-        panel.voiceLabel = CreateLabel(LFG_LIST_VOICE_CHAT)
-        table.insert(panel.labels, panel.voiceLabel)
-        panel.voice = CreateDropdown(function()
+        panel.voice = CreateDropdown(LFG_LIST_VOICE_CHAT, function()
             return LFGVoiceChatUtil.GetVoiceModeLabel(form.voiceMode)
         end, GetVoiceOptions, function(id)
             form.voiceMode = id
@@ -771,10 +779,11 @@ Refresh = function()
 
     local canChoose = categoryInfo and not categoryInfo.autoChooseActivity
     local isGrouped = form.groupID and form.groupID ~= 0
-    Place(panel.category, true)
-    Place(panel.target, canChoose)
-    Place(panel.difficulty, canChoose and isGrouped)
-    Place(panel.playstyle, true, 10)
+    panel.target.caption:SetText(form.category and TARGET_CAPTIONS[form.category.categoryID] or L["Activity"])
+    Place(panel.category, true, nil, CAPTION_WIDTH)
+    Place(panel.target, canChoose, nil, CAPTION_WIDTH)
+    Place(panel.difficulty, canChoose and isGrouped, nil, CAPTION_WIDTH)
+    Place(panel.playstyle, true, 10, CAPTION_WIDTH)
     for _, dropdown in ipairs({ panel.category, panel.target, panel.difficulty, panel.playstyle }) do
         dropdown:RefreshSelection()
     end
@@ -806,8 +815,7 @@ Refresh = function()
         Place(panel.requirements[requirement.key], info and requirement.IsUsed(info), 4)
     end
     if panel.voice then
-        Place(panel.voiceLabel, true, 3)
-        Place(panel.voice, true, 8)
+        Place(panel.voice, true, 8, CAPTION_WIDTH)
         panel.voice:RefreshSelection()
     end
 
@@ -881,7 +889,7 @@ function addonTable.ToggleListingPanel()
         or GetListingCategories()[1]
     -- Coming back to the same category keeps what was filled in.
     if browsed and (form.wasEdit or not form.category or form.browsedID ~= browsed.id) then
-        form.playstyle = OakLFGSorterDB.listingPlaystyle
+        form.playstyle = OakLFGSorterDB.listingPlaystyle or Enum.LFGEntryGeneralPlaystyle.FunRelaxed
         form.private = false
         form.sameFaction = false
         form.voiceMode = LFGVoiceChatUtil and LFGVoiceChatUtil.GetDefaultVoiceMode() or 0

@@ -248,13 +248,29 @@ local function AddDungeonRow(rows, id, kind, indent)
     })
 end
 
-local function AddHeaderRow(rows, key, label)
-    table.insert(rows, { header = key, label = label, isOpen = openHeaders[key] })
+local function AddHeaderRow(rows, key, label, countText, ids)
+    local pickedCount = 0
+    for _, id in ipairs(ids) do
+        if picked[activeTab][id] then
+            pickedCount = pickedCount + 1
+        end
+    end
+    table.insert(rows, {
+        header = key,
+        label = label,
+        note = pickedCount > 0 and L["%d picked"]:format(pickedCount) or countText:format(#ids),
+        isOpen = openHeaders[key],
+    })
     return openHeaders[key]
 end
 
 -- One pass over the game's own list, under the headers the game gives it.
 local function AddDungeonSections(rows, wantsFollower)
+    local title = {
+        isTitle = true,
+        label = wantsFollower and LFG_TYPE_FOLLOWER_DUNGEON or SPECIFIC_DUNGEONS,
+        note = L["Pick one or more"],
+    }
     local hidden = {}
     for _, lock in ipairs(C_LFGInfo.GetLFDLockStates()) do
         hidden[lock.lfgID] = lock.hideEntry
@@ -263,11 +279,11 @@ local function AddDungeonSections(rows, wantsFollower)
     local function Flush()
         if header and #entries > 0 then
             local key = (wantsFollower and "follower" or "specific") .. header
-            local label = (GetLFGDungeonInfo(header))
-            if wantsFollower then
-                label = ("%s: %s"):format(LFG_TYPE_FOLLOWER_DUNGEON, label or "")
+            if title then
+                table.insert(rows, title)
+                title = nil
             end
-            if AddHeaderRow(rows, key, label) then
+            if AddHeaderRow(rows, key, (GetLFGDungeonInfo(header)), L["Dungeons: %d"], entries) then
                 for _, id in ipairs(entries) do
                     AddDungeonRow(rows, id, wantsFollower and "follower" or "specific", true)
                 end
@@ -293,6 +309,9 @@ local function GetDungeonRows()
     for index = 1, GetNumRandomDungeons() do
         local id = GetLFGRandomDungeonInfo(index)
         AddDungeonRow(rows, id, "random")
+    end
+    if #rows > 0 then
+        table.insert(rows, 1, { isTitle = true, label = LFG_TYPE_RANDOM_DUNGEON, note = L["Pick one"] })
     end
     AddDungeonSections(rows, false)
     if GameRulesUtil.ShouldShowFollowerDungeonOptionInLFG() then
@@ -377,7 +396,11 @@ local function GetRaidRows()
         if openHeaders[key] == nil then
             openHeaders[key] = index == #order
         end
-        if AddHeaderRow(rows, key, order[index]) then
+        local ids = {}
+        for _, row in ipairs(raids[order[index]]) do
+            table.insert(ids, row.id)
+        end
+        if AddHeaderRow(rows, key, order[index], L["Wings: %d"], ids) then
             for _, row in ipairs(raids[order[index]]) do
                 table.insert(rows, row)
             end
@@ -593,6 +616,18 @@ local function CreateRow()
     row.label = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
     row.label:SetJustifyH("LEFT")
     row.label:SetWordWrap(false)
+    -- What the row does: an arrow opens a section, a box picks an entry.
+    row.arrow = row:CreateTexture(nil, "ARTWORK")
+    row.arrow:SetSize(12, 12)
+    row.arrow:SetPoint("LEFT", row, "LEFT", 8, 0)
+    row.box = CreateFrame("Frame", nil, row, "BackdropTemplate")
+    row.box:SetSize(13, 13)
+    addonTable.ApplyBackdropStyle(row.box, "button")
+    row.line = row:CreateTexture(nil, "ARTWORK")
+    row.line:SetTexture(addonTable.FLAT_TEX)
+    row.line:SetPoint("BOTTOMLEFT")
+    row.line:SetPoint("BOTTOMRIGHT")
+    row.line:SetHeight(1)
     row:SetHighlightTexture(addonTable.FLAT_TEX, "ADD")
     row:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.06)
     row:SetScript("OnClick", function(self)
@@ -623,23 +658,36 @@ local function DrawRow(row, data)
     row.data = data
     local accent = addonTable.ClassColor
     local isPicked = data.id and picked[activeTab][data.id]
-    local isHeader = data.header or data.isTitle
+    local isPickable = not (data.header or data.isTitle)
+    local indent = data.indent and 22 or 8
+
+    row.arrow:SetShown(data.header ~= nil)
+    if data.header then
+        addonTable.SetIcon(row.arrow, "chevron", data.isOpen)
+    end
+    row.line:SetShown(data.isTitle == true)
+    row.line:SetVertexColor(accent.r, accent.g, accent.b, 0.5)
+    row.box:SetShown(isPickable)
+    row.box:SetPoint("LEFT", row, "LEFT", indent, 0)
+    addonTable.ApplyToggleVisual(row.box, nil, isPicked)
+    row.box:SetAlpha(data.isLocked and 0.4 or 1)
+    row:GetHighlightTexture():SetAlpha(data.isTitle and 0 or 1)
 
     row.label:ClearAllPoints()
-    row.label:SetPoint("LEFT", row, "LEFT", data.indent and 20 or 8, 0)
+    row.label:SetPoint("LEFT", row, "LEFT", isPickable and indent + 20 or data.header and 26 or 2, 0)
     row.label:SetPoint("RIGHT", row.note, "LEFT", -6, 0)
-    row.label:SetText(data.header and ((data.isOpen and "-  " or "+  ") .. (data.label or "")) or data.label or "")
+    row.label:SetText(data.label or "")
     row.note:SetText(data.note or "")
     if isPicked then
         row.bg:SetVertexColor(accent.r, accent.g, accent.b, 0.30)
-    elseif isHeader then
+    elseif data.header then
         row.bg:SetVertexColor(unpack(addonTable.OAK_COLOR_PANE))
     else
         row.bg:SetVertexColor(0, 0, 0, 0)
     end
     if data.isLocked then
         row.label:SetTextColor(0.5, 0.5, 0.5)
-    elseif isHeader then
+    elseif data.isTitle then
         row.label:SetTextColor(accent.r, accent.g, accent.b)
     else
         row.label:SetTextColor(unpack(addonTable.OAK_COLOR_TEXT))

@@ -110,9 +110,6 @@ function addonTable.GetFirstAccessibleTable(value)
     return nil
 end
 
-BINDING_HEADER_OAKLFGSORTER = "OAK LFG Sorter"
-BINDING_NAME_OAKLFGSORTER_TOGGLEBROWSER = "Toggle Browser Window"
-
 -- Global Database
 OakLFGSorterDB = OakLFGSorterDB or SorterClassicDB or {}
 OakLFGSorterCharDB = OakLFGSorterCharDB or SorterClassicCharDB or {}
@@ -1671,25 +1668,13 @@ function addonTable.ApplyTheme()
     if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
 end
 
+-- The theme decides the layout while files load, so changing it needs a reload.
 function addonTable.SetThemeMode(themeMode)
-    local previousTheme = addonTable.GetThemeMode and addonTable.GetThemeMode() or THEME_MODE_CLASSIC
-    local nextTheme = NormalizeThemeMode(themeMode)
-    if previousTheme == nextTheme then
-        addonTable.ApplyTheme()
-        return
-    end
-
-    OakLFGSorterDB.theme = nextTheme
-    if nextTheme == THEME_MODE_MODERN then
+    OakLFGSorterDB.theme = NormalizeThemeMode(themeMode)
+    if addonTable.IsModernTheme() then
         EnsureModernThemeDefaults()
     end
-
-    if ReloadUI then
-        ReloadUI()
-        return
-    end
-
-    addonTable.ApplyTheme()
+    ReloadUI()
 end
 
 function addonTable.SetThemeStyle(styleID)
