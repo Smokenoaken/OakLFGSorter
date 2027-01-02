@@ -1,0 +1,48 @@
+name: GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag that has no release page yet, such as v5.0.0
+        required: true
+
+jobs:
+  release:
+    # Windows, so the zip comes from the same script as the local one.
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+
+      - name: Build the zip
+        shell: pwsh
+        run: ./package-release.ps1 -Version $env:TAG.TrimStart("v")
+
+      - name: Create the release page
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @()
+          $isInSection = $false
+          foreach ($line in Get-Content CHANGELOG.md) {
+            if ($line.StartsWith("## ")) { $isInSection = $line.Trim() -eq "## $env:TAG" }
+            elseif ($isInSection) { $notes += $line }
+          }
+          if (-not ($notes -join "").Trim()) { throw "CHANGELOG.md has no notes for $env:TAG." }
+          ($notes -join "`n").Trim() | Set-Content "$env:RUNNER_TEMP/notes.md"
+
+          $zip = "dist/OakLFGSorter-$env:TAG.zip"
+          gh release create $env:TAG $zip --verify-tag --title $env:TAG --notes-file "$env:RUNNER_TEMP/notes.md"
+          exit $LASTEXITCODE

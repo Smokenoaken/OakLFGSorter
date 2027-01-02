@@ -253,7 +253,7 @@ Release only when the author asks. Setup details are in `RELEASING.md`.
 - Do not run `sync-patreon-supporters.ps1` first: its change to `Supporters.lua` makes the tree dirty.
 - Never remove the check that refuses an empty supporter list. Credentials stay in the author's Windows environment.
 - A single `-Notes` value is split at commas. Use `NEXT_CHANGELOG.md` for notes that contain commas.
-- The script does not create the GitHub release page or upload the zip.
+- The tag also starts `github-release.yml`, which creates the GitHub release page with the changelog notes and the zip. Run it by hand with a tag to fill in a missing page; that does not touch Wago, CurseForge or Discord.
 - Wago publishes from the tag. In December 2026 it had to be started by hand; check for an existing run first.
 - CurseForge answering HTTP 200 only means it received the request. Check that the file is public.
 - `AGENTS.md` and `CLAUDE.md` are not excluded from the release packages, so keep anything private out of them.

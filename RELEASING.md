@@ -86,7 +86,7 @@ What it does:
 - creates and pushes a tag such as `v1.6.4`
 - pushes `main`
 - builds a local zip in `dist\`
-- leaves you on the GitHub release page URL for the new tag
+- shows the GitHub release page URL for the new tag
 
 Recommended release steps:
 
@@ -97,7 +97,7 @@ Recommended release steps:
 5. Let CurseForge package the pushed tag as a Release using `CHANGELOG.md`
 6. Let the Wago GitHub Action publish that same tag to Wago, if `## X-Wago-ID` and `WAGO_API_TOKEN` are configured
 7. Let the Discord GitHub Action announce that same tag, if `DISCORD_WEBHOOK_URL` is configured
-8. Open the GitHub release page for that same tag and paste in your release notes
+8. Let the [GitHub Release action](.github/workflows/github-release.yml) create the release page for that tag, with the changelog notes and the zip. It can also be run by hand for an older tag
 
 Optional one-liner if you want to skip editing `NEXT_CHANGELOG.md`:
 
