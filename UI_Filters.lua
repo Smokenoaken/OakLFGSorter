@@ -19,6 +19,7 @@ local roleToggleBoxes = {}
 local quickFilterButtons = {}
 local browserFilterButtons = {}
 local browserActivityButtons = {}
+local raidRangeRows = {}
 local BrowserFilterState
 local SyncVisibleBrowserActivityButtonStates
 local browserMinRatingBox
@@ -1401,6 +1402,23 @@ toggleFiltersBtn:SetScript("OnLeave", function(self)
     GameTooltip:Hide()
 end)
 
+-- Attached to the Filters button while any filter is on.
+local resetFiltersBtn = addonTable.CreateFlatButton(headerControlsParent, "", 22)
+resetFiltersBtn:SetPoint("LEFT", toggleFiltersBtn, "RIGHT", -1, 0)
+resetFiltersBtn:Hide()
+do
+    local icon = resetFiltersBtn:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(12, 12)
+    icon:SetPoint("CENTER")
+    addonTable.SetIcon(icon, "close")
+end
+resetFiltersBtn:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(L["Reset Filters"], 1, 1, 1)
+    GameTooltip:Show()
+end)
+resetFiltersBtn:HookScript("OnLeave", GameTooltip_Hide)
+
 local refreshBtn = addonTable.CreateFlatButton(headerControlsParent, L["Refresh"], 60)
 refreshBtn:SetPoint("LEFT", toggleFiltersBtn, "RIGHT", 5, 0)
 refreshBtn:SetAutoWidth(60, 130, 22)
@@ -1445,6 +1463,97 @@ editListingBtn:SetScript("OnLeave", function(self)
     self:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
     GameTooltip:Hide()
 end)
+
+local function IsAnyOff(states, order)
+    for _, key in ipairs(order) do
+        if states[key] == false then
+            return true
+        end
+    end
+    return false
+end
+
+-- Every ticked box, picked option and filled field counts as one filter. The lists that start
+-- fully ticked (regions, classes, roles) count as one each.
+local function CountFilters(runtime)
+    local count = 0
+    local function Add(isActive)
+        count = count + (isActive and 1 or 0)
+    end
+    local function AddPicked(value)
+        if type(value) == "table" then
+            for _, isPicked in pairs(value) do
+                Add(isPicked)
+            end
+        else
+            Add(value and value ~= "ANY")
+        end
+    end
+
+    Add(IsAnyOff(addonTable.GetCharacterRegionFilters(), addonTable.GetVisibleRegionFilterOrder()))
+    if not runtime then
+        Add(IsAnyOff(addonTable.ClassFilters, addonTable.ValidClasses))
+        Add(IsAnyOff(addonTable.RoleFilters, { "TANK", "HEALER", "DAMAGER" }))
+        return count
+    end
+
+    local filters, mode = runtime.filters, GetBrowserMode()
+    AddPicked(filters.playstyle)
+    Add((runtime.minRating or 0) > 0)
+    Add(filters.hideVoice)
+    if BrowserModeUsesActivityFilter(mode) then
+        AddPicked(filters.selectedActivities)
+    end
+    if BrowserModeUsesDifficulty(mode) then
+        AddPicked(filters.difficulty)
+    end
+    if BrowserModeUsesKeyRange(mode) then
+        Add(tonumber(filters.keyMin))
+        Add(tonumber(filters.keyMax))
+    end
+    if BrowserModeUsesGroupUtilityFilters(mode) then
+        for _, key in ipairs({ "partyFit", "lustMatch", "needsBrez" }) do
+            Add(filters[key])
+        end
+    end
+    if BrowserModeUsesDungeonRoleFilters(mode) then
+        for _, key in ipairs({ "needsTank", "hasTank", "needsHealer", "hasHealer", "needsDPS", "needsMyClass", "hasBrez" }) do
+            Add(filters[key])
+        end
+    end
+    if mode == "delve" then
+        Add(filters.bountifulOnly)
+    elseif mode == "raid" or mode == "legacy_raid" then
+        Add(filters.matchMyRaidLockout)
+        for _, key in ipairs({ "raidBossKills", "raidTanks", "raidHealers", "raidDps" }) do
+            Add(filters[key] ~= "")
+        end
+    end
+
+    local searchBox = LFGListFrame and LFGListFrame.SearchPanel and LFGListFrame.SearchPanel.SearchBox
+    local searchText = searchBox and searchBox:GetText()
+    Add(searchText and addonTable.CanAccessValue(searchText) and searchText ~= "")
+    return count
+end
+
+-- runtime: the browser's filters for this refresh, or nil for the applicant list.
+function addonTable.UpdateFilterButton(runtime)
+    local count = CountFilters(runtime)
+    local isActive = count > 0
+    if addonTable.IsModernTheme() then
+        addonTable.SetModernButtonActive(toggleFiltersBtn, isActive)
+    elseif isActive then
+        toggleFiltersBtn:LockHighlight()
+    else
+        toggleFiltersBtn:UnlockHighlight()
+    end
+    if toggleFiltersBtn.filterCount ~= count then
+        toggleFiltersBtn.filterCount = count
+        toggleFiltersBtn:SetLabel(isActive and ("%s (%d)"):format(L["Filters"], count) or L["Filters"])
+        resetFiltersBtn:SetShown(isActive)
+        addonTable.UpdateTopBarLayout()
+    end
+end
 
 local function ResetNativeBrowserAdvancedFilters()
     if not (C_LFGList and C_LFGList.SaveAdvancedFilter) then
@@ -1504,7 +1613,7 @@ local function ResetOakBrowserCategoryFilters()
         browserMinRatingBox:SetText("")
     end
     for _, key in ipairs({"raidBossKills", "raidTanks", "raidHealers", "raidDps"}) do
-        if raidRangeRows and raidRangeRows[key] and raidRangeRows[key].box then
+        if raidRangeRows[key] then
             raidRangeRows[key].box:SetText("")
         end
     end
@@ -1670,7 +1779,7 @@ function addonTable.UpdateTopBarLayout()
 
     for button, width in pairs(COMPACT_WIDTHS) do
         button:ClearAllPoints()
-        if isCompact then
+        if isCompact and not (button == toggleFiltersBtn and resetFiltersBtn:IsShown()) then
             button:SetWidth(width)
         else
             button:RefreshAutoWidth()
@@ -2491,7 +2600,6 @@ local difficultyDropdown = CreateBrowserDropdown(browserContent, 188, GetBrowser
 local raidBossesDropdown = CreateBrowserDropdown(browserContent, 188, GetRaidBossOptions, "raidBossesMin", L["Any Boss Kills"])
 
 -- Raid range filter rows (Boss Kills, Tanks, Healers, DPS)
-local raidRangeRows = {}
 local function CreateRaidRangeRow(filterKey, labelText)
     local label = browserContent:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
     label:SetText(labelText)
@@ -2998,52 +3106,42 @@ browserInRefreshBtn:SetScript("OnClick", ApplyBrowserQueryAndRefresh)
 
 local browserResetBtn = addonTable.CreateFlatButton(browserContent, L["Reset"], BFP_BTN_W)
 browserResetBtn:SetAutoWidth(BFP_BTN_W, 130, 22)
-browserResetBtn:SetScript("OnClick", function()
-    -- Reset client-side only filter state
+
+-- Clears everything that narrows the browser list and searches again. Call it from a click.
+local function ResetBrowserFilters()
+    ResetOakBrowserCategoryFilters()
     local filters = BrowserFilterState()
-    filters.difficulty = "ANY"
-    filters.playstyle  = "ANY"
-    filters.keyMin = ""; filters.keyMax = ""
-    filters.needsTank = false; filters.hasTank = false
-    filters.needsHealer = false; filters.hasHealer = false
-    filters.needsDPS = false; filters.needsMyClass = false
-    filters.partyFit = false; filters.lustMatch = false; filters.needsLust = false
-    filters.needsBrez = false; filters.hasLust = false
-    filters.hasBrez = false
-    filters.hideVoice = false
-    filters.raidBossesMin = "ANY"; filters.matchMyRaidLockout = false; filters.bountifulOnly = false
-    filters.raidBossKills = ""; filters.raidTanks = ""
-    filters.raidHealers = ""; filters.raidDps = ""
-    filters.selectedActivities = {}
-    local hiddenDeclined = addonTable.GetHiddenDeclinedGroups and addonTable.GetHiddenDeclinedGroups() or nil
-    if type(hiddenDeclined) == "table" then
-        wipe(hiddenDeclined)
+    for _, key in ipairs({ "needsTank", "hasTank", "needsHealer", "hasHealer", "needsDPS", "needsMyClass", "hasLust", "hasBrez", "hideVoice", "bountifulOnly" }) do
+        filters[key] = false
+    end
+    wipe(addonTable.GetHiddenDeclinedGroups())
+    ResetNativeBrowserAdvancedFilters()
+    -- The game clears its own search box. Calling SetText on it from here would cause taint.
+    C_LFGList.ClearSearchTextFields()
+    RefreshBrowserFilters()
+    addonTable.UpdateBrowserFilterPanel()
+    addonTable.RunBrowserSearch()
+end
+browserResetBtn:SetScript("OnClick", ResetBrowserFilters)
+
+local function ResetApplicantFilters()
+    for _, class in ipairs(addonTable.ValidClasses) do
+        addonTable.ClassFilters[class] = true
+    end
+    for role in pairs(addonTable.RoleFilters) do
+        addonTable.RoleFilters[role] = true
     end
     ResetSharedRegionFilters()
-    -- Clear raid range input boxes
-    for _, key in ipairs({"raidBossKills", "raidTanks", "raidHealers", "raidDps"}) do
-        if raidRangeRows[key] then raidRangeRows[key].box:SetText("") end
-    end
-    -- Wipe ALL Blizzard native advanced filter fields (role, rating, activities)
-    if C_LFGList and C_LFGList.SaveAdvancedFilter then
-        local ok, adv = pcall(C_LFGList.GetAdvancedFilter)
-        if not ok or type(adv) ~= "table" then adv = {} end
-        adv.needsTank = nil; adv.needsHealer = nil; adv.needsDamage = nil
-        adv.needsMyClass = nil; adv.hasTank = nil; adv.hasHealer = nil
-        adv.minimumRating = nil; adv.maximumRating = nil; adv.activities = {}
-        adv.difficultyNormal = nil; adv.difficultyHeroic = nil
-        adv.difficultyMythic = nil; adv.difficultyMythicPlus = nil
-        pcall(C_LFGList.SaveAdvancedFilter, adv)
-    end
-    -- NOTE: We deliberately do NOT clear the native SearchBox text here.
-    -- The native SearchBox is owned by Blizzard; calling SetText on it causes taint.
-    -- The user can clear it themselves, or it will be reset on the next search context change.
-    RefreshBrowserFilters()
-    if addonTable.UpdateBrowserFilterPanel then
-        addonTable.UpdateBrowserFilterPanel()
-    end
-    if addonTable.RunBrowserSearch then
-        addonTable.RunBrowserSearch()
+    SyncApplicantFilterPanelControls()
+    RefreshFilters()
+end
+
+resetFiltersBtn:SetScript("OnClick", function()
+    GameTooltip:Hide()
+    if addonTable.GetCurrentViewMode() == "browser" then
+        ResetBrowserFilters()
+    else
+        ResetApplicantFilters()
     end
 end)
 

@@ -4165,6 +4165,7 @@ function addonTable.UpdateDisplay()
 
     if isBrowser then
         addonTable._browserRuntimeFilters = addonTable.BuildBrowserRuntimeFilters and addonTable.BuildBrowserRuntimeFilters() or nil
+        addonTable.UpdateFilterButton(addonTable._browserRuntimeFilters)
         local browserFilters = addonTable._browserRuntimeFilters and addonTable._browserRuntimeFilters.filters or {}
         local preserveChangedResults = browserFilters.keepUnavailable ~= false and addonTable._browserLiveUpdatePending == true
         local activeResults = {}
@@ -4311,6 +4312,7 @@ function addonTable.UpdateDisplay()
         addonTable._browserRuntimeFilters = nil
         return
     else
+        addonTable.UpdateFilterButton()
         local activeGroups = {}
         for _, group in ipairs(addonTable.ApplicantGroups) do
             if addonTable.GroupPassesFilters(group) then

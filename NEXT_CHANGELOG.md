@@ -7,7 +7,7 @@ Added Oak's own listing form, so you can create, edit and delist groups in every
 Added Dungeon Finder, Raid Finder and PvP queues inside Oak
 Fixed Oak sending the wrong roles to Blizzard's queues
 Added an option for the LFG eye to open and close Oak
-Listing a keystone now fills in the title with the dungeon and key level
+With a keystone in your bags, the listing form picks its dungeon and Mythic+ and fills in the title with the dungeon and key level
 Redesigned Oak with a new modern look: side navigation, header art, flat rows and the new Oak and Dusk styles. The classic theme is still in Options
 Everyone starts on the new look once after this update
 Rebuilt the options panel, and Blizzard's settings page now shows the same options
@@ -29,3 +29,4 @@ Dungeon Finder, Raid Finder and PvP queues now show the rewards for each activit
 Each Raid Finder wing has its own Join button, so it is clear that wings are joined one at a time
 Specific dungeons are now split by difficulty, such as Normal and Heroic
 Added Select All for each difficulty and for follower dungeons, and a box on each group of dungeons that picks the whole group
+The Filters button shows how many filters are on and has an x that resets them all

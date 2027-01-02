@@ -150,6 +150,11 @@ local function GetTargetOptions()
     return options
 end
 
+-- Keys say Mythic+ instead of the game's "Mythic Keystone", which is easy to take for Mythic.
+local function GetDifficultyLabel(info)
+    return info.isMythicPlusActivity and L["Mythic+"] or info.shortName
+end
+
 local function GetDifficultyOptions()
     local options = {}
     if not form.category or not form.groupID or form.groupID == 0 then
@@ -158,7 +163,7 @@ local function GetDifficultyOptions()
     for _, activityID in ipairs(C_LFGList.GetAvailableActivities(form.category.categoryID, form.groupID, GetCategoryFilters()) or {}) do
         local info = C_LFGList.GetActivityInfoTable(activityID)
         if info then
-            table.insert(options, { id = activityID, label = info.shortName, order = info.orderIndex or 0 })
+            table.insert(options, { id = activityID, label = GetDifficultyLabel(info), order = info.orderIndex or 0 })
         end
     end
     table.sort(options, function(a, b)
@@ -204,6 +209,28 @@ local function FindBestActivity(categoryID, groupID, filters)
     return best and best.activityID
 end
 
+local function GetKeyActivity()
+    return C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel()
+        or C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel(true)
+end
+
+-- Someone with a key lists for Mythic+, so that is the difficulty a dungeon starts on.
+local function PreferMythicPlus(activityID)
+    local info = activityID and C_LFGList.GetActivityInfoTable(activityID)
+    if not info or info.categoryID ~= DUNGEON_CATEGORY_ID or info.isMythicPlusActivity
+        or not (GetKeyActivity() or C_MythicPlus.GetOwnedKeystoneLevel())
+    then
+        return activityID
+    end
+    for _, id in ipairs(C_LFGList.GetAvailableActivities(info.categoryID, info.groupFinderActivityGroupID, GetCategoryFilters()) or {}) do
+        local other = C_LFGList.GetActivityInfoTable(id)
+        if other and other.isMythicPlusActivity then
+            return id
+        end
+    end
+    return activityID
+end
+
 local function SelectActivity(activityID)
     local info = activityID and C_LFGList.GetActivityInfoTable(activityID)
     form.activityID = info and activityID or nil
@@ -215,14 +242,10 @@ local function SelectCategory(category)
     form.category = category
     C_LFGList.ClearCreationTextFields()
 
-    local activityID
-    if category.categoryID == DUNGEON_CATEGORY_ID then
-        activityID = C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel()
-            or C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel(true)
-    end
-    SelectActivity(activityID
+    form.keyActivityID = GetKeyActivity()
+    SelectActivity(PreferMythicPlus(category.categoryID == DUNGEON_CATEGORY_ID and form.keyActivityID
         or FindBestActivity(category.categoryID, nil, bit.bor(GetCategoryFilters(), category.recommended == 0 and LFGListFilter.Recommended or 0))
-        or FindBestActivity(category.categoryID, nil, GetCategoryFilters()))
+        or FindBestActivity(category.categoryID, nil, GetCategoryFilters())))
 end
 
 -- What the form allows ------------------------------------------------------
@@ -680,12 +703,12 @@ local function CreatePanel()
         return groupName or info and info.shortName or NONE
     end, GetTargetOptions, function(_, option)
         SelectActivity(option.activityID
-            or FindBestActivity(form.category.categoryID, option.groupID, GetCategoryFilters()))
+            or PreferMythicPlus(FindBestActivity(form.category.categoryID, option.groupID, GetCategoryFilters())))
     end)
 
     panel.difficulty = CreateDropdown(L["Difficulty"], function()
         local info = GetSelectedActivityInfo()
-        return info and info.shortName or NONE
+        return info and GetDifficultyLabel(info) or NONE
     end, GetDifficultyOptions, SelectActivity)
 
     panel.playstyle = CreateDropdown(L["Playstyle"], GetPlaystyleLabel, function()
@@ -897,8 +920,8 @@ function addonTable.ToggleListingPanel()
     local config = addonTable.GetBrowserCategoryConfig()
     local browsed = FindListingCategory(config.categoryID, bit.bor(config.preferredFilters or 0, bit.band(config.filters or 0, RECOMMENDED_MASK)))
         or GetListingCategories()[1]
-    -- Coming back to the same category keeps what was filled in.
-    if browsed and (form.wasEdit or not form.category or form.browsedID ~= browsed.id) then
+    -- Coming back to the same category with the same key keeps what was filled in.
+    if browsed and (form.wasEdit or not form.category or form.browsedID ~= browsed.id or form.keyActivityID ~= GetKeyActivity()) then
         form.playstyle = OakLFGSorterDB.listingPlaystyle or Enum.LFGEntryGeneralPlaystyle.FunRelaxed
         form.private = false
         form.sameFaction = false

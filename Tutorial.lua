@@ -112,7 +112,7 @@ local TOPICS = {
     } },
     { key = "filters", label = L["Filter and sort the list"], steps = {
         { title = L["Narrow it down"], panel = "filters", target = Target("filters"),
-            text = L["Filters opens this panel. What it offers depends on the category. After you change dungeons, difficulty or rating, click Refresh to search with them."] },
+            text = L["Filters opens this panel. Its number shows how many filters are on, and the x beside it resets them all. What it offers depends on the category. After you change dungeons, difficulty or rating, click Refresh to search with them."] },
         { title = L["Sort by any column"], column = "rating",
             text = L["Click a column's heading to sort by it, and click again to turn the order around."] },
         { title = L["See more about a group"], target = Target("list"),

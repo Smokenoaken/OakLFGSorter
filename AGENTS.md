@@ -174,6 +174,7 @@ Always look up a teleport through `addonTable.GetDungeonTeleportSpellID(mapID)`.
 - `C_LFGList.CreateListing`, `UpdateListing` and `RemoveListing` are called straight from the click. They are blocked from timers and events.
 - The group name and details can only be typed by the player, so Blizzard's two text boxes are moved into the form while it is open and returned when it closes. Never call `SetText` on them.
 - `SetEntryTitle` lets the game write a Mythic+ title with the key's dungeon and level. Oak calls it from the click that opens the form or changes the selection, and only over an empty or game-written title.
+- With a key in the bags, a dungeon starts on Mythic+ (`PreferMythicPlus`).
 - `generalPlaystyle` is required. A listing that only sets the old `playstyle` is refused.
 - Changing the cross-faction setting means removing and creating the listing again, as Blizzard's form does.
 - Categories, groups and difficulties all come from `C_LFGList`, so new ones appear without an update.
