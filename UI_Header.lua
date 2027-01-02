@@ -358,7 +358,7 @@ end)
 local VersionText = titleHeader:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 addonTable.VersionText = VersionText
 VersionText:SetPoint("RIGHT", titleHeader, "RIGHT", -8, 0)
-VersionText:SetText("|cff888888v4.0.34|r")
+VersionText:SetText("|cff888888v5.0.0|r")
 
 addonTable.RegisterThemeRefresh("ui_header_theme", function()
     local isModern = addonTable.IsModernTheme()
