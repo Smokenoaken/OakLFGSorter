@@ -1,5 +1,17 @@
 <Bindings>
-    <Binding name="OAKLFGSORTER_TOGGLEBROWSER" header="OAKLFGSORTER">
+    <Binding name="OAKLFGSORTER_TOGGLEBROWSER" category="BINDING_HEADER_OAKLFGSORTER">
         OakLFGSorter_ToggleBrowserWindow()
+    </Binding>
+    <Binding name="OAKLFGSORTER_LISTING" category="BINDING_HEADER_OAKLFGSORTER">
+        OakLFGSorter_ToggleListing()
+    </Binding>
+    <Binding name="OAKLFGSORTER_DUNGEONFINDER" category="BINDING_HEADER_OAKLFGSORTER">
+        OakLFGSorter_ToggleQueue("dungeon")
+    </Binding>
+    <Binding name="OAKLFGSORTER_RAIDFINDER" category="BINDING_HEADER_OAKLFGSORTER">
+        OakLFGSorter_ToggleQueue("raid")
+    </Binding>
+    <Binding name="OAKLFGSORTER_PVP" category="BINDING_HEADER_OAKLFGSORTER">
+        OakLFGSorter_ToggleQueue("pvp")
     </Binding>
 </Bindings>

@@ -1,4 +1,6 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
+
+local L = addonTable.L
 
 local minimapButton
 local combatQueueFrame
@@ -111,16 +113,9 @@ addonTable.OpenOakBrowser = OpenOakBrowser
 
 local function ToggleOakBrowser()
     local oakFrame = addonTable.OAK_LFG
-    local searchFrame = addonTable.OAK_SEARCH
-
-    if (oakFrame and oakFrame:IsShown()) or (searchFrame and searchFrame:IsShown()) then
+    if oakFrame and oakFrame:IsShown() then
         addonTable.userExplicitlyClosed = true
-        if searchFrame and searchFrame:IsShown() then
-            searchFrame:Hide()
-        end
-        if oakFrame and oakFrame:IsShown() then
-            oakFrame:Hide()
-        end
+        oakFrame:Hide()
         return
     end
 
@@ -128,6 +123,39 @@ local function ToggleOakBrowser()
     OpenOakBrowser()
 end
 addonTable.ToggleBrowserWindow = ToggleOakBrowser
+
+-- Key bindings (Bindings.xml). They have their own section in Blizzard's Keybindings.
+BINDING_HEADER_OAKLFGSORTER = L["OAK LFG Sorter"]
+BINDING_NAME_OAKLFGSORTER_TOGGLEBROWSER = L["Open or Close Oak"]
+BINDING_NAME_OAKLFGSORTER_LISTING = START_A_GROUP
+BINDING_NAME_OAKLFGSORTER_DUNGEONFINDER = LOOKING_FOR_DUNGEON_PVEFRAME
+BINDING_NAME_OAKLFGSORTER_RAIDFINDER = RAID_FINDER_PVEFRAME
+BINDING_NAME_OAKLFGSORTER_PVP = L["PvP Queues"]
+
+-- Opens Oak first when it is closed. In combat Oak opens afterwards, without the panel.
+local function EnsureOakIsOpen()
+    if not addonTable.OAK_LFG:IsShown() then
+        addonTable.HideSidePanels()
+        OpenOakBrowser()
+    end
+    return addonTable.OAK_LFG:IsShown()
+end
+
+function OakLFGSorter_ToggleQueue(tab)
+    if EnsureOakIsOpen() then
+        addonTable.ToggleQueuePanel(tab)
+    end
+end
+
+function OakLFGSorter_ToggleListing()
+    if EnsureOakIsOpen() then
+        if C_LFGList.HasActiveEntryInfo() then
+            addonTable.EditCurrentListing()
+        else
+            addonTable.ToggleListingPanel()
+        end
+    end
+end
 
 local function OpenOakOptions()
     if IsGroupFinderInteractionBlocked() then
@@ -144,29 +172,16 @@ local function OpenOakOptions()
         OpenOakBrowser()
     end
 
-    if addonTable.ToggleOptionsPanel then
-        if not (addonTable.OptionsPanel and addonTable.OptionsPanel:IsShown()) then
-            addonTable.ToggleOptionsPanel()
-        elseif addonTable.RefreshOptionsPanel then
-            addonTable.RefreshOptionsPanel()
-        end
+    if not addonTable.OptionsPanel:IsShown() then
+        addonTable.ToggleOptionsPanel()
     end
 end
-addonTable.OpenOakOptions = OpenOakOptions
 
 addonTable.ClickMinimapButton = function(_, mouseButton)
     if mouseButton == "RightButton" then
         OpenOakOptions()
     else
-        if addonTable.OAK_LFG and addonTable.OAK_LFG:IsShown() then
-            addonTable.userExplicitlyClosed = true
-            if addonTable.OAK_SEARCH and addonTable.OAK_SEARCH:IsShown() then
-                addonTable.OAK_SEARCH:Hide()
-            end
-            addonTable.OAK_LFG:Hide()
-        else
-            OpenOakBrowser()
-        end
+        ToggleOakBrowser()
     end
 end
 
@@ -223,9 +238,9 @@ local function CreateMinimapButton()
     ring:SetPoint("TOPLEFT")
 
     local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(20, 20)
+    icon:SetSize(24, 24)
     icon:SetPoint("CENTER", button, "CENTER", 0, 0)
-    icon:SetTexture("Interface\\AddOns\\OakLFGSorter\\Media\\icon.png")
+    icon:SetTexture(addonTable.GetOakMinimapIcon())
     button.icon = icon
 
     local highlight = button:CreateTexture(nil, "HIGHLIGHT")
@@ -268,6 +283,52 @@ eventFrame:SetScript("OnEvent", function()
     EnsureDB()
     CreateMinimapButton()
 end)
+
+-- Blizzard's LFG eyes: the micro menu button and the one that shows while you are queued.
+-- A see-through button on top takes only the left click, so Blizzard's own buttons stay
+-- untouched and still get right-clicks and tooltips.
+local eyeCovers = {}
+
+local function CoverEye(eye)
+    local cover = CreateFrame("Button", nil, eye)
+    cover:SetAllPoints()
+    cover:SetFrameLevel(eye:GetFrameLevel() + 20)
+    cover:RegisterForClicks("LeftButtonUp")
+    cover:SetPassThroughButtons("RightButton", "MiddleButton", "Button4", "Button5")
+    cover:SetPropagateMouseMotion(true)
+    cover:SetScript("OnClick", function()
+        if eye:IsEnabled() and not (KeybindFrames_InQuickKeybindMode and KeybindFrames_InQuickKeybindMode()) then
+            ToggleOakBrowser()
+        end
+    end)
+    return cover
+end
+
+function addonTable.UpdateEyes()
+    local isEnabled = OakLFGSorterDB.openFromEye == true
+    if isEnabled and not eyeCovers.ready then
+        -- Passing clicks through can only be set up outside combat.
+        if InCombatLockdown() then
+            return
+        end
+        eyeCovers.ready = true
+        eyeCovers.queue = QueueStatusButton and CoverEye(QueueStatusButton)
+        eyeCovers.menu = LFDMicroButton and CoverEye(LFDMicroButton)
+    end
+    if eyeCovers.menu then
+        eyeCovers.menu:SetShown(isEnabled)
+    end
+    -- In a battleground the queue eye opens the scoreboard. Leave that alone.
+    if eyeCovers.queue then
+        eyeCovers.queue:SetShown(isEnabled and not QueueStatus_InActiveBattlefield() and not IsInLFDBattlefield())
+    end
+end
+
+local eyeFrame = CreateFrame("Frame")
+eyeFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eyeFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eyeFrame:RegisterEvent("UPDATE_BATTLEFIELD_STATUS")
+eyeFrame:SetScript("OnEvent", addonTable.UpdateEyes)
 
 combatQueueFrame = CreateFrame("Frame")
 combatQueueFrame:SetScript("OnEvent", function(self, event)

@@ -1,4 +1,4 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
 
 addonTable.Locales = addonTable.Locales or {}
 
@@ -25,6 +25,23 @@ function addonTable.NewLocale(localeName, isDefault)
 
     return localeTable
 end
+
+-- WoW shrinks large pictures roughly, so the artwork is saved near the size it
+-- is shown at, with a larger copy for screens taller than 1440.
+local function GetOakArt(name, largeName)
+    local _, height = GetPhysicalScreenSize()
+    return "Interface\\AddOns\\OakLFGSorter\\Media\\" .. (height > 1440 and largeName or name)
+end
+
+function addonTable.GetOakMinimapIcon()
+    return GetOakArt("icon.png", "icon64.png")
+end
+
+function addonTable.GetOakLogo()
+    return GetOakArt("Logo.tga", "Logo256.tga")
+end
+
+addonTable.FLAT_TEX = "Interface\\Buttons\\WHITE8X8"
 
 addonTable.L = setmetatable({}, {
     __index = function(_, key)
@@ -93,9 +110,6 @@ function addonTable.GetFirstAccessibleTable(value)
     return nil
 end
 
-BINDING_HEADER_OAKLFGSORTER = "OAK LFG Sorter"
-BINDING_NAME_OAKLFGSORTER_TOGGLEBROWSER = "Toggle Browser Window"
-
 -- Global Database
 OakLFGSorterDB = OakLFGSorterDB or SorterClassicDB or {}
 OakLFGSorterCharDB = OakLFGSorterCharDB or SorterClassicCharDB or {}
@@ -119,13 +133,24 @@ if OakLFGSorterDB.mythicPlusPanelOpen == nil then
 end
 OakLFGSorterDB.keepMythicPlusPanelOpen = nil
 if OakLFGSorterDB.attachBrowserTooltipToCursor == nil then OakLFGSorterDB.attachBrowserTooltipToCursor = false end
+-- Classic used to be the forced default, so everyone gets the new look once.
+-- After that the theme is theirs to choose.
+if OakLFGSorterDB.themeVersion ~= 2 then
+    if OakLFGSorterDB.theme ~= "modern" then
+        OakLFGSorterDB.theme = "modern"
+        OakLFGSorterDB.themeStyle = "OAK"
+        OakLFGSorterDB.themePreset = "GOLD"
+    end
+    -- Oak's font has no Korean letters.
+    if currentLocale ~= "koKR" and (OakLFGSorterDB.fontName == nil or OakLFGSorterDB.fontName == "Friz Quadrata TT") then
+        OakLFGSorterDB.fontName = "OakUI Font"
+    end
+    OakLFGSorterDB.themeVersion = 2
+end
 if OakLFGSorterDB.fontName == nil then OakLFGSorterDB.fontName = "Friz Quadrata TT" end
 if OakLFGSorterDB.fontSize == nil then OakLFGSorterDB.fontSize = 12 end
-if OakLFGSorterDB.windowOpacity == nil then OakLFGSorterDB.windowOpacity = 0.85 end
+if OakLFGSorterDB.windowOpacity == nil then OakLFGSorterDB.windowOpacity = 0.95 end
 if OakLFGSorterDB.frameStrata == nil then OakLFGSorterDB.frameStrata = "DIALOG" end
-if OakLFGSorterDB.theme ~= "modern" then OakLFGSorterDB.theme = "classic" end
-if OakLFGSorterDB.themeStyle == nil then OakLFGSorterDB.themeStyle = "MODERN_CLEAN" end
-if OakLFGSorterDB.themePreset == nil then OakLFGSorterDB.themePreset = "OAK_TEAL" end
 if type(OakLFGSorterDB.themeCustomColor) ~= "table" then OakLFGSorterDB.themeCustomColor = nil end
 if type(OakLFGSorterDB.regionFilters) ~= "table" then OakLFGSorterDB.regionFilters = {} end
 OakLFGSorterDB.browserFilters = OakLFGSorterDB.browserFilters or {}
@@ -362,14 +387,18 @@ if browserFilters.raidDps      == nil then browserFilters.raidDps      = "" end
 local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
 local defaultFontPath = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 
+local OAK_FONT_NAME = "OakUI Font"
+local OAK_FONT_PATH = "Interface\\AddOns\\OakLFGSorter\\Media\\OakFont.ttf"
+
 if LSM then
-    LSM:Register("font", "OakUI Font", "Interface\\AddOns\\OakLFGSorter\\Media\\OakFont.ttf")
+    LSM:Register("font", OAK_FONT_NAME, OAK_FONT_PATH)
     LSM:Register("font", "Friz Quadrata TT", defaultFontPath)
 end
 
 addonTable.Fonts = {
     Regular = CreateFont("SorterClassic_FontRegular"),
     Large = CreateFont("SorterClassic_FontLarge"),
+    Title = CreateFont("SorterClassic_FontTitle"),
     Small = CreateFont("SorterClassic_FontSmall")
 }
 
@@ -380,33 +409,17 @@ local function ResolveFontPath(fontName)
             return fetched
         end
     end
-    return defaultFontPath
+    return fontName == OAK_FONT_NAME and OAK_FONT_PATH or defaultFontPath
 end
 
 local function ApplyOakFont(fontPath)
     local baseSize = math.max(10, math.min(18, tonumber(OakLFGSorterDB and OakLFGSorterDB.fontSize) or 12))
-
-    addonTable.Fonts.Regular:SetFont(fontPath, baseSize, "")
-    addonTable.Fonts.Regular:SetShadowColor(0, 0, 0, 1)
-    addonTable.Fonts.Regular:SetShadowOffset(1, -1)
-
-    addonTable.Fonts.Large:SetFont(fontPath, baseSize + 2, "")
-    addonTable.Fonts.Large:SetShadowColor(0, 0, 0, 1)
-    addonTable.Fonts.Large:SetShadowOffset(1, -1)
-
-    addonTable.Fonts.Small:SetFont(fontPath, math.max(8, baseSize - 2), "")
-    addonTable.Fonts.Small:SetShadowColor(0, 0, 0, 1)
-    addonTable.Fonts.Small:SetShadowOffset(1, -1)
-end
-
-local function ReapplySavedFont()
-    local activeName = addonTable.GetActiveFontName and addonTable.GetActiveFontName() or "Friz Quadrata TT"
-    local fontPath = ResolveFontPath(activeName)
-    addonTable.ActiveFontPath = fontPath
-    ApplyOakFont(fontPath)
-    if addonTable.RefreshRegisteredFontDropdowns then addonTable.RefreshRegisteredFontDropdowns() end
-    if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
-    if addonTable.RefreshSearchOptionsPanel then addonTable.RefreshSearchOptionsPanel() end
+    local sizes = { Regular = baseSize, Large = baseSize + 2, Title = baseSize + 6, Small = math.max(8, baseSize - 2) }
+    for name, font in pairs(addonTable.Fonts) do
+        font:SetFont(fontPath, sizes[name], "")
+        font:SetShadowColor(0, 0, 0, 1)
+        font:SetShadowOffset(1, -1)
+    end
 end
 
 function addonTable.GetAvailableFontNames()
@@ -438,13 +451,25 @@ function addonTable.SetActiveFont(fontName)
     addonTable.ActiveFontPath = fontPath
     ApplyOakFont(fontPath)
     if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
-    if addonTable.RefreshSearchOptionsPanel then addonTable.RefreshSearchOptionsPanel() end
     if addonTable.UpdateTopBarLayout then addonTable.UpdateTopBarLayout() end
     if addonTable.RefreshFooterButtonWidths then addonTable.RefreshFooterButtonWidths() end
     if addonTable.UpdateBrowserFilterPanel then addonTable.UpdateBrowserFilterPanel() end
     if addonTable.RefreshBrowserResponsiveLayout then addonTable.RefreshBrowserResponsiveLayout() end
     if addonTable.UpdateDisplay then addonTable.UpdateDisplay() end
 end
+
+addonTable.ActiveFontPath = ResolveFontPath(addonTable.GetActiveFontName())
+ApplyOakFont(addonTable.ActiveFontPath)
+
+-- Other addons may have registered the chosen font by now.
+local fontEventFrame = CreateFrame("Frame")
+fontEventFrame:RegisterEvent("PLAYER_LOGIN")
+fontEventFrame:SetScript("OnEvent", function()
+    local fontPath = ResolveFontPath(addonTable.GetActiveFontName())
+    if fontPath ~= addonTable.ActiveFontPath then
+        addonTable.SetActiveFont(OakLFGSorterDB.fontName)
+    end
+end)
 
 function addonTable.GetFontSize()
     return math.max(10, math.min(18, tonumber(OakLFGSorterDB and OakLFGSorterDB.fontSize) or 12))
@@ -461,7 +486,9 @@ function addonTable.SetFontSize(sizeValue)
     if addonTable.UpdateDisplay then addonTable.UpdateDisplay() end
 end
 
-local DUNGEON_TELEPORT_FALLBACKS = {
+-- Teleports known by ID. A dungeon that is missing here is looked up in the
+-- player's own spellbook, so a new season works without an update.
+local DUNGEON_TELEPORTS = {
     [658] = 1254555,   -- Pit of Saron
     [1209] = 159898,   -- Skyreach
     [1753] = 1254551,  -- Seat of the Triumvirate
@@ -471,6 +498,47 @@ local DUNGEON_TELEPORT_FALLBACKS = {
     [2874] = 1254559,  -- Maisara Caverns
     [2915] = 1254563,  -- Nexus-Point Xenas
 }
+
+function addonTable.IsTeleportKnown(spellID)
+    spellID = tonumber(spellID)
+    return spellID ~= nil and C_SpellBook.IsSpellInSpellBook(spellID)
+end
+
+-- Dungeon teleports sit in the spellbook's flyouts, and each one names its
+-- dungeon in its description.
+local function FindTeleportInSpellbook(dungeonName)
+    dungeonName = strlower(dungeonName)
+    for line = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+        local lineInfo = C_SpellBook.GetSpellBookSkillLineInfo(line)
+        local first = lineInfo and lineInfo.itemIndexOffset or 0
+        for slot = first + 1, first + (lineInfo and lineInfo.numSpellBookItems or 0) do
+            local itemType, flyoutID = C_SpellBook.GetSpellBookItemType(slot, Enum.SpellBookSpellBank.Player)
+            local flyout = itemType == Enum.SpellBookItemType.Flyout and C_Flyout.GetFlyoutInfo(flyoutID)
+            for index = 1, flyout and flyout.numSlots or 0 do
+                local spell = C_Flyout.GetFlyoutSlotInfo(flyoutID, index)
+                local description = spell and spell.isKnown and C_Spell.GetSpellDescription(spell.spellID)
+                if description and strlower(description):find(dungeonName, 1, true) then
+                    return spell.spellID
+                end
+            end
+        end
+    end
+end
+
+-- A miss is tried again later: the player may not know the spell yet, or the
+-- game may still be loading its description.
+local TELEPORT_RETRY_SECONDS = 30
+local nextTeleportSearch = {}
+
+local function GetSpellbookTeleport(challengeInfo)
+    local mapID = challengeInfo.instanceMapID
+    if InCombatLockdown() or GetTime() < (nextTeleportSearch[mapID] or 0) then
+        return nil
+    end
+    nextTeleportSearch[mapID] = GetTime() + TELEPORT_RETRY_SECONDS
+    DUNGEON_TELEPORTS[mapID] = FindTeleportInSpellbook(challengeInfo.name)
+    return DUNGEON_TELEPORTS[mapID]
+end
 
 function addonTable.GetChallengeMapInfo(mapID)
     local numericMapID = tonumber(mapID)
@@ -523,13 +591,13 @@ function addonTable.GetDungeonTeleportSpellID(mapID)
     end
 
     for _, lookupID in ipairs(lookupIDs) do
-        local spellID = DUNGEON_TELEPORT_FALLBACKS[lookupID]
+        local spellID = DUNGEON_TELEPORTS[lookupID]
         if spellID then
             return spellID
         end
     end
 
-    return nil
+    return challengeInfo and GetSpellbookTeleport(challengeInfo) or nil
 end
 
 function addonTable.GetWindowOpacity()
@@ -539,45 +607,23 @@ end
 function addonTable.ApplyWindowOpacity()
     local alpha = addonTable.GetWindowOpacity()
     local baseColor = addonTable.OAK_COLOR_BG or {0.205, 0.185, 0.165, 0.98}
-    local paneColor = addonTable.OAK_COLOR_PANE or {0.11, 0.16, 0.13, 1.0}
-    local frames = {
-        addonTable.MythicPlusPanel,
-        addonTable.PartyKeysPanel,
-        addonTable.FilterPanel,
-        addonTable.BrowserFilterPanel,
-        addonTable.SupportersPanel,
-        addonTable.OptionsPanel,
-        addonTable.OAK_SEARCH,
-        addonTable.SearchFilterPanel,
-        addonTable.SearchSupportersPanel,
-        addonTable.SearchOptionsPanel,
-    }
 
-    for _, frame in ipairs(frames) do
-        if frame and frame.SetBackdropColor then
+    local function ApplyTo(frame)
+        if frame then
             frame:SetBackdropColor(baseColor[1], baseColor[2], baseColor[3], alpha)
         end
+    end
+
+    ApplyTo(addonTable.MythicPlusPanel)
+    ApplyTo(addonTable.PartyKeysPanel)
+    for _, panel in ipairs(addonTable.SidePanels) do
+        ApplyTo(panel)
     end
 
     if addonTable.OAK_LFG and addonTable.OAK_LFG.Bg then
         addonTable.OAK_LFG.Bg:SetAlpha(alpha)
     end
-    if addonTable.ModernShell then
-        if addonTable.ModernShell.bg then
-            addonTable.ModernShell.bg:SetVertexColor(baseColor[1], baseColor[2], baseColor[3], alpha)
-        end
-        if addonTable.ModernShell.inner then
-            addonTable.ModernShell.inner:SetVertexColor(paneColor[1], paneColor[2], paneColor[3], alpha)
-        end
-    end
-    if addonTable.OAK_LFG and addonTable.OAK_LFG.Inset then
-        if addonTable.OAK_LFG.Inset.Bg then
-            addonTable.OAK_LFG.Inset.Bg:SetAlpha(alpha)
-        end
-        if addonTable.OAK_LFG.Inset.NineSlice then
-            addonTable.OAK_LFG.Inset.NineSlice:SetAlpha(alpha)
-        end
-    end
+    ApplyTo(addonTable.ModernShell)
     if addonTable.BrowserPaneBg then
         addonTable.BrowserPaneBg:SetVertexColor(0.04, 0.04, 0.04, math.max(0.12, alpha * 0.9))
     end
@@ -593,17 +639,16 @@ function addonTable.SetWindowOpacity(value)
     end
 end
 
-local function AnchorOakSidePanel(panel)
-    if not panel then
-        return
-    end
+-- The panels that open beside the main window, added through RegisterSidePanel.
+addonTable.SidePanels = {}
 
+local function AnchorOakSidePanel(panel)
     local anchorTarget = addonTable.OAK_LFG
-    local anchorOffset = -2
+    local anchorOffset = addonTable.IsModernTheme() and 6 or -2
     if addonTable.MythicPlusPanel and addonTable.MythicPlusPanel:IsShown()
             and OakLFGSorterDB and OakLFGSorterDB.mythicPlusPanelSide == "RIGHT" then
         anchorTarget = addonTable.MythicPlusPanel
-        anchorOffset = 2
+        anchorOffset = math.max(anchorOffset, 2)
     end
 
     panel:ClearAllPoints()
@@ -611,36 +656,77 @@ local function AnchorOakSidePanel(panel)
 end
 
 function addonTable.UpdateAuxPanelAnchors()
-    AnchorOakSidePanel(addonTable.FilterPanel)
-    AnchorOakSidePanel(addonTable.BrowserFilterPanel)
-    AnchorOakSidePanel(addonTable.SupportersPanel)
-    AnchorOakSidePanel(addonTable.OptionsPanel)
+    for _, panel in ipairs(addonTable.SidePanels) do
+        AnchorOakSidePanel(panel)
+    end
+end
+
+-- Controls that Help points at. Each file adds its own.
+addonTable.HelpTargets = {}
+
+-- Only one side panel shows at a time.
+function addonTable.HideSidePanels()
+    for _, panel in ipairs(addonTable.SidePanels) do
+        panel:Hide()
+    end
+end
+
+function addonTable.RegisterSidePanel(panel)
+    table.insert(addonTable.SidePanels, panel)
+    if addonTable.RefreshModernNavigation then
+        panel:HookScript("OnShow", addonTable.RefreshModernNavigation)
+        panel:HookScript("OnHide", addonTable.RefreshModernNavigation)
+    end
+    if addonTable.ApplyFrameStrata then
+        addonTable.ApplyFrameStrata()
+    end
+    addonTable.ApplyWindowOpacity()
+end
+
+-- A hidden panel beside the main window, with its title and the theme's chrome.
+function addonTable.CreateSidePanel(titleText)
+    local oakFrame = addonTable.OAK_LFG
+    local panel = CreateFrame("Frame", nil, oakFrame, "BackdropTemplate")
+    panel:Hide()
+    panel:EnableMouse(true)
+    panel:SetFrameLevel(math.max(oakFrame:GetFrameLevel() - 1, 0))
+    panel:SetScript("OnShow", addonTable.UpdateAuxPanelAnchors)
+    panel.title = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontLarge")
+    panel.title:SetText(titleText)
+
+    local function ApplyChrome()
+        addonTable.ApplyPanelChrome(panel, panel.title)
+    end
+    ApplyChrome()
+    addonTable.RegisterSidePanel(panel)
+    addonTable.RegisterThemeRefresh("side_panel_" .. #addonTable.SidePanels, ApplyChrome)
+    return panel
+end
+
+function addonTable.ToggleSidePanel(panel)
+    local wasShown = panel:IsShown()
+    addonTable.HideSidePanels()
+    panel:SetShown(not wasShown)
 end
 
 function addonTable.GetRightmostOakPanel()
-    local candidates = {
-        addonTable.OAK_LFG,
-        addonTable.MythicPlusPanel,
-        addonTable.FilterPanel,
-        addonTable.BrowserFilterPanel,
-        addonTable.SupportersPanel,
-        addonTable.OptionsPanel,
-        addonTable.SearchFilterPanel,
-    }
-
     local bestFrame = addonTable.OAK_LFG
-    local bestRight = nil
-    for _, frame in ipairs(candidates) do
-        if frame and frame.IsShown and frame:IsShown() and frame.GetRight then
-            local right = frame:GetRight()
-            if right and (not bestRight or right > bestRight) then
-                bestRight = right
-                bestFrame = frame
-            end
+    local bestRight = bestFrame and bestFrame:GetRight()
+
+    local function Consider(frame)
+        local right = frame and frame:IsShown() and frame:GetRight()
+        if right and (not bestRight or right > bestRight) then
+            bestRight = right
+            bestFrame = frame
         end
     end
 
-    return bestFrame or addonTable.OAK_LFG
+    Consider(addonTable.MythicPlusPanel)
+    for _, panel in ipairs(addonTable.SidePanels) do
+        Consider(panel)
+    end
+
+    return bestFrame
 end
 
 function addonTable.AnchorBrowserTooltip(tooltip, owner)
@@ -666,31 +752,23 @@ local ROLE_REMAINING_KEYS = {
     DAMAGER = "DAMAGER_REMAINING",
 }
 
-local function GetAssignedRoleForUnit(unit)
-    local assignedRole = UnitGroupRolesAssigned(unit)
-    if assignedRole and assignedRole ~= "NONE" then
-        return assignedRole
+-- The role the player has in the group, or else the one of their specialization.
+function addonTable.GetUnitRole(unit)
+    local role = UnitGroupRolesAssigned(unit)
+    if role and role ~= "NONE" then
+        return role
     end
 
-    if unit == "player" and GetSpecialization and GetSpecializationInfo and GetSpecializationRoleByID then
-        local specIndex = GetSpecialization()
-        if specIndex then
-            local specID = GetSpecializationInfo(specIndex)
-            local specRole = specID and GetSpecializationRoleByID(specID)
-            if specRole then
-                return specRole
-            end
-        end
-    end
-
-    return "DAMAGER"
+    local specIndex = unit == "player" and C_SpecializationInfo.GetSpecialization()
+    local specID = specIndex and C_SpecializationInfo.GetSpecializationInfo(specIndex)
+    return specID and GetSpecializationRoleByID(specID) or "DAMAGER"
 end
 
 function addonTable.GetCurrentPartyRoleCounts()
     local counts = { TANK = 0, HEALER = 0, DAMAGER = 0 }
     local total = 1
 
-    local playerRole = GetAssignedRoleForUnit("player")
+    local playerRole = addonTable.GetUnitRole("player")
     counts[playerRole] = (counts[playerRole] or 0) + 1
 
     if IsInGroup() then
@@ -698,7 +776,7 @@ function addonTable.GetCurrentPartyRoleCounts()
         for i = 1, total do
             local unit = IsInRaid() and ("raid" .. i) or ("party" .. i)
             if UnitExists(unit) and not UnitIsUnit(unit, "player") then
-                local role = GetAssignedRoleForUnit(unit)
+                local role = addonTable.GetUnitRole(unit)
                 counts[role] = (counts[role] or 0) + 1
             end
         end
@@ -786,7 +864,6 @@ function addonTable.IsAppliedRoleFilled(result)
 end
 
 local registeredFontDropdowns = {}
-local fontDropdownCounter = 0
 local registeredThemeRefreshers = {}
 local registeredFlatButtons = {}
 local registeredCogButtons = {}
@@ -928,12 +1005,24 @@ local function HookModernBorderForwarding(button)
     button.OakBorderForwardingHooked = true
 end
 
+-- Lights up a modern button that is switched on, such as a filter.
+function addonTable.SetModernButtonActive(button, isActive)
+    if button.OakModernFill then
+        local accent, pane = addonTable.ClassColor, addonTable.OAK_COLOR_PANE
+        if isActive then
+            button.OakModernFill:SetVertexColor(accent.r, accent.g, accent.b, 0.22)
+        else
+            button.OakModernFill:SetVertexColor(unpack(pane))
+        end
+    end
+end
+
 local function ApplyModernInteractiveBorder(button, hovered)
     if not button then
         return
     end
 
-    local color = hovered and addonTable.ClassColor or nil
+    local color = (hovered or button.OakPrimary) and addonTable.ClassColor or nil
     local r, g, b, a
     if color then
         r, g, b, a = color.r or 1, color.g or 1, color.b or 1, color.a or 1
@@ -959,20 +1048,10 @@ local function ApplyModernInteractiveBorder(button, hovered)
     end
 end
 
-addonTable.ApplyModernInteractiveBorder = ApplyModernInteractiveBorder
 
 local function EnsureModernHoverFeedback(button)
     if not button or button.OakModernHoverFeedbackHooked then
         return
-    end
-
-    if not button.OakDefaultTextColor then
-        button.OakDefaultTextColor = {
-            addonTable.ClassColor.r or 1,
-            addonTable.ClassColor.g or 1,
-            addonTable.ClassColor.b or 1,
-            1,
-        }
     end
 
     button:HookScript("OnEnter", function(self)
@@ -981,7 +1060,7 @@ local function EnsureModernHoverFeedback(button)
             if self.text and self.text.SetFontObject then
                 self.text:SetFontObject("SorterClassic_FontRegular")
             end
-            if self.text and self.text.SetTextColor then
+            if self.text and self.text.SetTextColor and not self.OakPrimary then
                 self.text:SetTextColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
             end
         end
@@ -1137,10 +1216,12 @@ local function ApplyExplicitModernButtonSkin(button, flatButtonFill)
     if addonTable.ApplyBackdropStyle then
         addonTable.ApplyBackdropStyle(button, "button")
     end
-    flatButtonFill = flatButtonFill or addonTable.OAK_COLOR_PANE or { 0.11, 0.16, 0.13, 1 }
-    EnsureModernButtonChrome(button, flatButtonFill, { 0, 0, 0, 1 })
+    local accent = addonTable.ClassColor
+    local border = button.OakPrimary and { accent.r, accent.g, accent.b, 1 } or addonTable.OAK_COLOR_BORDER
+    flatButtonFill = button.OakPrimary and border or flatButtonFill or addonTable.OAK_COLOR_PANE
+    EnsureModernButtonChrome(button, flatButtonFill, border)
     button:SetBackdropColor(unpack(flatButtonFill))
-    button:SetBackdropBorderColor(0, 0, 0, 1)
+    button:SetBackdropBorderColor(unpack(border))
     EnsureModernHoverFeedback(button)
 
     if button.text then
@@ -1153,12 +1234,16 @@ local function ApplyExplicitModernButtonSkin(button, flatButtonFill)
         if button.text.SetShadowColor then
             button.text:SetShadowColor(0, 0, 0, 0)
         end
-        button.OakDefaultTextColor = {
-            addonTable.ClassColor.r or 1,
-            addonTable.ClassColor.g or 1,
-            addonTable.ClassColor.b or 1,
-            1,
-        }
+        button.OakDefaultTextColor = button.OakPrimary and { 0.07, 0.06, 0.04, 1 } or addonTable.OAK_COLOR_TEXT
+        button.text:SetTextColor(unpack(button.OakDefaultTextColor))
+    end
+end
+
+-- The one button a panel wants pressed: filled with the accent color.
+function addonTable.SetButtonPrimary(button)
+    button.OakPrimary = true
+    if addonTable.IsModernTheme() then
+        ApplyExplicitModernButtonSkin(button)
     end
 end
 
@@ -1208,12 +1293,6 @@ local function CopyThemeArray(color)
     return { color.r, color.g, color.b }
 end
 
-function addonTable.UnregisterThemeRefresh(key)
-    if key then
-        registeredThemeRefreshers[key] = nil
-    end
-end
-
 function addonTable.RefreshRegisteredFontDropdowns()
     for _, button in ipairs(registeredFontDropdowns) do
         if button and button.RefreshSelection then
@@ -1232,16 +1311,11 @@ local CLASSIC_BLIZZARD_THEME = {
     border = { 0.11, 0.085, 0.05, 1.0 },
     rowA = { 0.16, 0.16, 0.16, 0.92 },
     rowB = { 0.11, 0.11, 0.11, 0.92 },
-    stickyPanel = { 0.24, 0.22, 0.19, 0.96 },
-    contextBar = { 0.245, 0.225, 0.195, 0.93 },
     quickSignupBar = { 0.255, 0.235, 0.205, 0.97 },
     sliderTrack = { 0.12, 0.105, 0.09, 1.0 },
     buttonInactive = { 0.255, 0.235, 0.205, 1.0 },
     toggleOffFill = { 0.18, 0.16, 0.14, 0.97 },
-    titleBar = { 0.255, 0.235, 0.205, 1.0 },
     dropdownHover = { 1.0, 0.93, 0.68, 0.07 },
-    stickyAccent = { 0.96, 0.93, 0.86, 1.0 },
-    stickyAccentSoft = { 0.84, 0.81, 0.75, 0.82 },
     titleTint = { 0.96, 0.93, 0.84, 1.0 },
     toggleActiveFill = { 0.36, 0.29, 0.13, 0.98 },
     toggleActiveBorder = { 0.58, 0.48, 0.20, 1.0 },
@@ -1255,68 +1329,51 @@ local CLASSIC_BLIZZARD_THEME = {
     panelTrim = { 0.52, 0.44, 0.22, 0.45 },
 }
 
-local MODERN_CLEAN_THEME = {
-    bg = { 0.07, 0.10, 0.085, 0.93 },
-    pane = { 0.11, 0.16, 0.13, 1.0 },
-    border = { 0, 0, 0, 1.0 },
-    rowA = { 0.17, 0.24, 0.19, 0.48 },
-    rowB = { 0.08, 0.12, 0.10, 0.22 },
-    stickyPanel = { 0.10, 0.19, 0.12, 0.97 },
-    contextBar = { 0.11, 0.16, 0.13, 0.88 },
-    quickSignupBar = { 0.11, 0.16, 0.13, 0.88 },
-    sliderTrack = { 0.03, 0.05, 0.04, 1.0 },
-    buttonInactive = { 0.11, 0.16, 0.13, 1.0 },
-    toggleOffFill = { 0.06, 0.09, 0.075, 0.97 },
-    titleBar = { 0.15, 0.22, 0.17, 1.0 },
-    dropdownHover = { 0.86, 1.0, 0.90, 0.14 },
-    stickyAccent = { 1.0, 1.0, 1.0, 1.0 },
-    stickyAccentSoft = { 0.85, 0.95, 0.86, 0.95 },
-    titleTint = { 0.90, 1.0, 0.90, 1.0 },
-    toggleActiveFill = { 0.15, 0.37, 0.23, 0.98 },
-    toggleActiveBorder = { 0.34, 0.83, 0.52, 1.0 },
-    toggleInactiveFill = { 0.066, 0.084, 0.070, 0.96 },
-    toggleInactiveBorder = { 0.20, 0.29, 0.22, 1.0 },
-    text = { 0.92, 0.95, 0.92, 1.0 },
-    textMuted = { 0.68, 0.73, 0.68, 1.0 },
-    panelTitleBg = { 0.10, 0.16, 0.13, 0.98 },
-    panelInner = { 0.06, 0.09, 0.075, 0.84 },
-    panelInnerBorder = { 0.18, 0.24, 0.20, 0.80 },
-    panelTrim = { 0.85, 0.95, 0.86, 0.28 },
-}
+-- A modern style is a handful of colors; everything else is mixed from them.
+-- art tints the picture behind the header.
+local function BuildModernStyle(bg, raised, line, art)
+    local function Mix(from, to, amount, alpha)
+        return {
+            from[1] + (to[1] - from[1]) * amount,
+            from[2] + (to[2] - from[2]) * amount,
+            from[3] + (to[3] - from[3]) * amount,
+            alpha or 1,
+        }
+    end
 
-local MODERN_GROVE_THEME = {
-    bg = { 0.20, 0.17, 0.12, 0.97 },
-    pane = { 0.34, 0.28, 0.18, 1.0 },
-    border = { 0.11, 0.08, 0.04, 1.0 },
-    rowA = { 0.42, 0.33, 0.20, 0.55 },
-    rowB = { 0.24, 0.19, 0.11, 0.28 },
-    stickyPanel = { 0.29, 0.28, 0.14, 0.96 },
-    contextBar = { 0.30, 0.24, 0.15, 0.90 },
-    quickSignupBar = { 0.30, 0.24, 0.15, 0.90 },
-    sliderTrack = { 0.16, 0.12, 0.07, 1.0 },
-    buttonInactive = { 0.36, 0.29, 0.19, 1.0 },
-    toggleOffFill = { 0.22, 0.17, 0.11, 0.98 },
-    titleBar = { 0.42, 0.31, 0.16, 1.0 },
-    dropdownHover = { 1.0, 0.93, 0.70, 0.18 },
-    stickyAccent = { 1.0, 0.95, 0.80, 1.0 },
-    stickyAccentSoft = { 0.96, 0.86, 0.58, 0.95 },
-    titleTint = { 1.0, 0.94, 0.72, 1.0 },
-    toggleActiveFill = { 0.46, 0.30, 0.13, 0.98 },
-    toggleActiveBorder = { 1.0, 0.72, 0.28, 1.0 },
-    toggleInactiveFill = { 0.24, 0.18, 0.11, 0.96 },
-    toggleInactiveBorder = { 0.44, 0.31, 0.16, 1.0 },
-    text = { 0.98, 0.94, 0.86, 1.0 },
-    textMuted = { 0.82, 0.76, 0.66, 1.0 },
-    panelTitleBg = { 0.30, 0.24, 0.15, 0.98 },
-    panelInner = { 0.20, 0.15, 0.09, 0.84 },
-    panelInnerBorder = { 0.42, 0.31, 0.16, 0.80 },
-    panelTrim = { 1.0, 0.84, 0.52, 0.32 },
-}
+    local white = { 1, 1, 1 }
+    local black = { 0, 0, 0 }
+    local sunken = Mix(bg, black, 0.35)
+    return {
+        bg = Mix(bg, bg, 0, 0.95),
+        pane = Mix(raised, raised, 0),
+        border = Mix(line, line, 0),
+        rowA = Mix(bg, raised, 0.20),
+        rowB = Mix(bg, raised, 0.62),
+        quickSignupBar = Mix(bg, raised, 0.6),
+        sliderTrack = sunken,
+        buttonInactive = Mix(raised, raised, 0),
+        toggleOffFill = sunken,
+        dropdownHover = { 1, 1, 1, 0.07 },
+        titleTint = { 1, 1, 1, 1 },
+        toggleActiveFill = Mix(raised, white, 0.06),
+        toggleActiveBorder = Mix(line, white, 0.35),
+        toggleInactiveFill = sunken,
+        toggleInactiveBorder = Mix(line, white, 0.25),
+        text = { 0.94, 0.95, 0.95, 1 },
+        textMuted = Mix(line, white, 0.52),
+        panelTitleBg = { 0, 0, 0, 0 },
+        panelInner = { 0, 0, 0, 0 },
+        panelInnerBorder = { 0, 0, 0, 0 },
+        panelTrim = Mix(line, line, 0),
+        art = art,
+    }
+end
 
 local THEME_MODE_CLASSIC = "classic"
 local THEME_MODE_MODERN = "modern"
 local MODERN_DEFAULT_STYLE = "OAK"
-local MODERN_DEFAULT_PRESET = "CLASS"
+local MODERN_DEFAULT_PRESET = "GOLD"
 local MODERN_CUSTOM_PRESET = "CUSTOM"
 
 addonTable.ThemeModes = {
@@ -1324,36 +1381,10 @@ addonTable.ThemeModes = {
     { id = THEME_MODE_MODERN, label = "Modern" },
 }
 addonTable.ThemeStyles = {
-    { id = "OAK", label = "Oak", colors = MODERN_CLEAN_THEME },
-    { id = "DARK", label = "Dark", colors = {
-        bg = { 0.045, 0.045, 0.055, 0.95 },
-        pane = { 0.085, 0.085, 0.10, 1.0 },
-        border = { 0.015, 0.015, 0.02, 1.0 },
-        rowA = { 0.12, 0.12, 0.14, 0.55 },
-        rowB = { 0.07, 0.07, 0.08, 0.35 },
-        stickyPanel = { 0.06, 0.09, 0.06, 0.98 },
-        contextBar = { 0.07, 0.07, 0.08, 0.88 },
-        quickSignupBar = { 0.07, 0.07, 0.08, 0.88 },
-        sliderTrack = { 0.025, 0.025, 0.03, 1.0 },
-        buttonInactive = { 0.10, 0.10, 0.12, 1.0 },
-        toggleOffFill = { 0.06, 0.06, 0.07, 0.97 },
-        titleBar = { 0.09, 0.09, 0.10, 1.0 },
-        dropdownHover = { 1, 1, 1, 0.08 },
-        stickyAccent = { 1.0, 1.0, 1.0, 1.0 },
-        stickyAccentSoft = { 0.82, 0.82, 0.82, 0.85 },
-        titleTint = { 0.96, 0.96, 0.96, 1.0 },
-        toggleActiveFill = { 0.31, 0.31, 0.35, 0.98 },
-        toggleActiveBorder = { 0.72, 0.72, 0.78, 1.0 },
-        toggleInactiveFill = { 0.06, 0.06, 0.07, 0.97 },
-        toggleInactiveBorder = { 0.24, 0.24, 0.29, 1.0 },
-        text = { 0.93, 0.93, 0.95, 1.0 },
-        textMuted = { 0.72, 0.72, 0.76, 1.0 },
-        panelTitleBg = { 0.09, 0.09, 0.10, 0.98 },
-        panelInner = { 0.05, 0.05, 0.06, 0.84 },
-        panelInnerBorder = { 0.20, 0.20, 0.22, 0.80 },
-        panelTrim = { 0.82, 0.82, 0.86, 0.24 },
-    } },
-    { id = "AMBER", label = "Amber", colors = MODERN_GROVE_THEME },
+    { id = "OAK", label = "Oak", colors = BuildModernStyle({ 0.050, 0.072, 0.070 }, { 0.098, 0.134, 0.128 }, { 0.180, 0.235, 0.222 }, { 0.58, 0.82, 0.74 }) },
+    { id = "DUSK", label = "Dusk", colors = BuildModernStyle({ 0.058, 0.066, 0.118 }, { 0.110, 0.124, 0.204 }, { 0.196, 0.216, 0.330 }, { 0.56, 0.66, 1.00 }) },
+    { id = "DARK", label = "Dark", colors = BuildModernStyle({ 0.050, 0.050, 0.055 }, { 0.100, 0.100, 0.108 }, { 0.195, 0.195, 0.208 }, { 0.72, 0.74, 0.80 }) },
+    { id = "AMBER", label = "Amber", colors = BuildModernStyle({ 0.082, 0.060, 0.045 }, { 0.150, 0.110, 0.082 }, { 0.290, 0.205, 0.140 }, { 1.00, 0.74, 0.50 }) },
     { id = "BLIZZARD", label = "Blizzard Brown", colors = CLASSIC_BLIZZARD_THEME },
     { id = "BLIZZARD_GRAY", label = "Blizzard Gray", colors = {
         bg = { 0.155, 0.145, 0.135, 0.965 },
@@ -1361,16 +1392,11 @@ addonTable.ThemeStyles = {
         border = { 0.08, 0.065, 0.04, 1.0 },
         rowA = { 0.255, 0.245, 0.232, 0.46 },
         rowB = { 0.175, 0.165, 0.154, 0.24 },
-        stickyPanel = { 0.205, 0.198, 0.186, 0.95 },
-        contextBar = { 0.20, 0.193, 0.182, 0.89 },
         quickSignupBar = { 0.29, 0.277, 0.255, 0.97 },
         sliderTrack = { 0.115, 0.108, 0.098, 1.0 },
         buttonInactive = { 0.29, 0.277, 0.255, 1.0 },
         toggleOffFill = { 0.165, 0.157, 0.147, 0.97 },
-        titleBar = { 0.255, 0.243, 0.224, 1.0 },
         dropdownHover = { 1.0, 0.93, 0.68, 0.10 },
-        stickyAccent = { 0.96, 0.93, 0.86, 1.0 },
-        stickyAccentSoft = { 0.84, 0.81, 0.75, 0.92 },
         titleTint = { 0.96, 0.93, 0.84, 1.0 },
         toggleActiveFill = { 0.36, 0.29, 0.18, 0.98 },
         toggleActiveBorder = { 0.74, 0.60, 0.34, 1.0 },
@@ -1385,6 +1411,7 @@ addonTable.ThemeStyles = {
     } },
 }
 addonTable.ThemePresets = {
+    { id = "GOLD", label = "Oak Gold", color = { r = 0.925, g = 0.718, b = 0.345 } },
     { id = "CLASS", label = "Class Color", color = nil },
     { id = "SKY", label = "Sky Blue", color = { r = 0.30, g = 0.76, b = 0.98 } },
     { id = "MINT", label = "Mint", color = { r = 0.35, g = 0.90, b = 0.66 } },
@@ -1413,10 +1440,7 @@ local function FindThemeOption(options, optionID)
 end
 
 local function NormalizeThemeMode(themeMode)
-    if themeMode == THEME_MODE_MODERN then
-        return THEME_MODE_MODERN
-    end
-    return THEME_MODE_CLASSIC
+    return themeMode == THEME_MODE_CLASSIC and THEME_MODE_CLASSIC or THEME_MODE_MODERN
 end
 
 local function NormalizeThemeStyleID(styleID)
@@ -1431,7 +1455,7 @@ end
 
 local function NormalizeThemePresetID(presetID)
     if presetID == "OAK_TEAL" then
-        return "CLASS"
+        return MODERN_DEFAULT_PRESET
     end
     if presetID == "LEAF" then
         return "EMERALD"
@@ -1522,15 +1546,6 @@ function addonTable.GetThemeCustomColor()
     return { r = 0.31, g = 0.86, b = 0.88, a = 1 }
 end
 
-function addonTable.GetThemeColor(name, styleID)
-    local styleColors = addonTable.GetThemeStyleColors(styleID)
-    local color = styleColors and styleColors[name]
-    if not color then
-        return nil
-    end
-    return CopyThemeArray(color)
-end
-
 function addonTable.GetThemeAccentColor(themeID)
     if not addonTable.IsModernTheme() then
         return { r = 0.741, g = 0.725, b = 0.706, a = 1 }
@@ -1555,12 +1570,12 @@ function addonTable.GetThemePresetLabel(themeID)
         return "Classic Blizzard"
     end
     local preset = FindThemeOption(addonTable.ThemePresets, themeID or addonTable.GetThemePreset())
-    return preset and preset.label or "Oak Teal"
+    return preset and preset.label or "Oak Gold"
 end
 
 local function NotifyThemeRefreshers()
     for _, callback in pairs(registeredThemeRefreshers) do
-        pcall(callback)
+        securecallfunction(callback)
     end
 end
 
@@ -1581,9 +1596,6 @@ local function RefreshRegisteredButtons()
                 end
             else
                 ApplyExplicitModernButtonSkin(button, flatButtonFill)
-                if button.text and button.text.SetTextColor then
-                    button.text:SetTextColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-                end
                 if button.RefreshAutoWidth then
                     button:RefreshAutoWidth()
                 end
@@ -1609,35 +1621,42 @@ local function RefreshRegisteredButtons()
     end
 end
 
-function addonTable.ApplyTheme()
+-- Which field of a theme style feeds which shared color.
+local THEME_COLOR_FIELDS = {
+    OAK_COLOR_BG = "bg",
+    OAK_COLOR_PANE = "pane",
+    OAK_COLOR_BORDER = "border",
+    ROW_COLOR_A = "rowA",
+    ROW_COLOR_B = "rowB",
+    OAK_COLOR_QUICKSIGNUP = "quickSignupBar",
+    OAK_COLOR_SLIDER_TRACK = "sliderTrack",
+    OAK_COLOR_TOGGLE_OFF = "toggleOffFill",
+    OAK_COLOR_DROPDOWN_HOVER = "dropdownHover",
+    OAK_COLOR_TITLE_TINT = "titleTint",
+    OAK_COLOR_BUTTON_INACTIVE = "buttonInactive",
+    OAK_COLOR_TOGGLE_ACTIVE = "toggleActiveFill",
+    OAK_COLOR_TOGGLE_ACTIVE_BORDER = "toggleActiveBorder",
+    OAK_COLOR_TOGGLE_INACTIVE = "toggleInactiveFill",
+    OAK_COLOR_TOGGLE_INACTIVE_BORDER = "toggleInactiveBorder",
+    OAK_COLOR_TEXT = "text",
+    OAK_COLOR_TEXT_MUTED = "textMuted",
+    OAK_COLOR_PANEL_TITLE_BG = "panelTitleBg",
+    OAK_COLOR_PANEL_INNER = "panelInner",
+    OAK_COLOR_PANEL_INNER_BORDER = "panelInnerBorder",
+    OAK_COLOR_PANEL_TRIM = "panelTrim",
+}
+
+local function LoadThemeColors()
     local styleColors = addonTable.GetThemeStyleColors() or CLASSIC_BLIZZARD_THEME
     addonTable.ClassColor = addonTable.GetThemeAccentColor()
-    addonTable.OAK_COLOR_BG = CopyThemeArray(styleColors.bg)
-    addonTable.OAK_COLOR_PANE = CopyThemeArray(styleColors.pane)
-    addonTable.OAK_COLOR_BORDER = CopyThemeArray(styleColors.border)
-    addonTable.ROW_COLOR_A = CopyThemeArray(styleColors.rowA)
-    addonTable.ROW_COLOR_B = CopyThemeArray(styleColors.rowB)
-    addonTable.OAK_COLOR_STICKY = CopyThemeArray(styleColors.stickyPanel)
-    addonTable.OAK_COLOR_CONTEXT = CopyThemeArray(styleColors.contextBar)
-    addonTable.OAK_COLOR_QUICKSIGNUP = CopyThemeArray(styleColors.quickSignupBar)
-    addonTable.OAK_COLOR_SLIDER_TRACK = CopyThemeArray(styleColors.sliderTrack)
-    addonTable.OAK_COLOR_TOGGLE_OFF = CopyThemeArray(styleColors.toggleOffFill)
-    addonTable.OAK_COLOR_TITLEBAR = CopyThemeArray(styleColors.titleBar)
-    addonTable.OAK_COLOR_DROPDOWN_HOVER = CopyThemeArray(styleColors.dropdownHover)
-    addonTable.OAK_COLOR_STICKY_ACCENT = CopyThemeArray(styleColors.stickyAccent)
-    addonTable.OAK_COLOR_STICKY_ACCENT_SOFT = CopyThemeArray(styleColors.stickyAccentSoft)
-    addonTable.OAK_COLOR_TITLE_TINT = CopyThemeArray(styleColors.titleTint)
-    addonTable.OAK_COLOR_BUTTON_INACTIVE = CopyThemeArray(styleColors.buttonInactive)
-    addonTable.OAK_COLOR_TOGGLE_ACTIVE = CopyThemeArray(styleColors.toggleActiveFill)
-    addonTable.OAK_COLOR_TOGGLE_ACTIVE_BORDER = CopyThemeArray(styleColors.toggleActiveBorder)
-    addonTable.OAK_COLOR_TOGGLE_INACTIVE = CopyThemeArray(styleColors.toggleInactiveFill)
-    addonTable.OAK_COLOR_TOGGLE_INACTIVE_BORDER = CopyThemeArray(styleColors.toggleInactiveBorder)
-    addonTable.OAK_COLOR_TEXT = CopyThemeArray(styleColors.text)
-    addonTable.OAK_COLOR_TEXT_MUTED = CopyThemeArray(styleColors.textMuted)
-    addonTable.OAK_COLOR_PANEL_TITLE_BG = CopyThemeArray(styleColors.panelTitleBg)
-    addonTable.OAK_COLOR_PANEL_INNER = CopyThemeArray(styleColors.panelInner)
-    addonTable.OAK_COLOR_PANEL_INNER_BORDER = CopyThemeArray(styleColors.panelInnerBorder)
-    addonTable.OAK_COLOR_PANEL_TRIM = CopyThemeArray(styleColors.panelTrim)
+    for colorName, field in pairs(THEME_COLOR_FIELDS) do
+        addonTable[colorName] = CopyThemeArray(styleColors[field])
+    end
+    addonTable.OAK_COLOR_ART = styleColors.art or styleColors.titleTint
+end
+
+function addonTable.ApplyTheme()
+    LoadThemeColors()
     RefreshRegisteredButtons()
     NotifyThemeRefreshers()
     if addonTable.ApplyWindowOpacity then addonTable.ApplyWindowOpacity() end
@@ -1648,25 +1667,13 @@ function addonTable.ApplyTheme()
     if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
 end
 
+-- The theme decides the layout while files load, so changing it needs a reload.
 function addonTable.SetThemeMode(themeMode)
-    local previousTheme = addonTable.GetThemeMode and addonTable.GetThemeMode() or THEME_MODE_CLASSIC
-    local nextTheme = NormalizeThemeMode(themeMode)
-    if previousTheme == nextTheme then
-        addonTable.ApplyTheme()
-        return
-    end
-
-    OakLFGSorterDB.theme = nextTheme
-    if nextTheme == THEME_MODE_MODERN then
+    OakLFGSorterDB.theme = NormalizeThemeMode(themeMode)
+    if addonTable.IsModernTheme() then
         EnsureModernThemeDefaults()
     end
-
-    if ReloadUI then
-        ReloadUI()
-        return
-    end
-
-    addonTable.ApplyTheme()
+    ReloadUI()
 end
 
 function addonTable.SetThemeStyle(styleID)
@@ -1754,6 +1761,15 @@ function addonTable.ApplyToggleVisual(box, label, isActive)
     end
 
     local fill, border = addonTable.GetThemeToggleColors(isActive)
+    if addonTable.IsModernTheme() then
+        addonTable.SetIcon(box.check, "check")
+        box.check:SetVertexColor(0.07, 0.06, 0.04)
+        if isActive then
+            local accent = addonTable.ClassColor
+            fill = { accent.r, accent.g, accent.b, 1 }
+            border = fill
+        end
+    end
     box:SetBackdropColor(unpack(fill))
     box:SetBackdropBorderColor(unpack(border))
     if isActive then
@@ -1762,13 +1778,6 @@ function addonTable.ApplyToggleVisual(box, label, isActive)
     else
         box.check:Hide()
         if label then label:SetTextColor(unpack(addonTable.OAK_COLOR_TEXT_MUTED or { 0.84, 0.84, 0.84, 1 })) end
-    end
-end
-
-function addonTable.ApplyToggleHoverVisual(box, label, isActive)
-    addonTable.ApplyToggleVisual(box, label, isActive)
-    if box and box.SetBackdropBorderColor then
-        box:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
     end
 end
 
@@ -1787,16 +1796,15 @@ function addonTable.ApplySliderChrome(slider, width, thumbWidth, thumbHeight)
         slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
     end
 
+    if addonTable.IsModernTheme() then
+        return addonTable.ApplyModernSlider(slider)
+    end
+
     local thumb = slider.GetThumbTexture and slider:GetThumbTexture()
     if thumb then
         thumb:SetTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
         thumb:SetSize(tonumber(thumbWidth) or 16, tonumber(thumbHeight) or 24)
-        if addonTable.IsModernTheme and addonTable.IsModernTheme() then
-            local accent = addonTable.ClassColor or { r = 1, g = 1, b = 1 }
-            thumb:SetVertexColor(accent.r or 1, accent.g or 1, accent.b or 1, 1)
-        else
-            thumb:SetVertexColor(1, 1, 1, 1)
-        end
+        thumb:SetVertexColor(1, 1, 1, 1)
     end
     return thumb
 end
@@ -1825,15 +1833,14 @@ function addonTable.ApplyPanelChrome(panel, titleFontString)
         return
     end
 
-    if addonTable.ApplyBackdropStyle then
-        addonTable.ApplyBackdropStyle(panel, "panel")
+    addonTable.ApplyBackdropStyle(panel, "panel")
+    if addonTable.IsModernTheme() then
+        addonTable.ApplyModernPanel(panel, titleFontString)
+        return
     end
-    if panel.SetBackdropBorderColor then
-        if addonTable.IsModernTheme and addonTable.IsModernTheme() then
-            panel:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER or { 0, 0, 0, 1 }))
-        else
-            panel:SetBackdropBorderColor(1, 1, 1, 1)
-        end
+    panel:SetBackdropBorderColor(1, 1, 1, 1)
+    if titleFontString then
+        titleFontString:SetTextColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b)
     end
 
     if not panel.OakTitleBg then
@@ -1882,194 +1889,32 @@ function addonTable.ApplyPanelChrome(panel, titleFontString)
 end
 
 function addonTable.ApplyScrollBarChrome(scrollBar)
-    if not scrollBar then
-        return
-    end
-
-    local thumb = (scrollBar.GetThumbTexture and scrollBar:GetThumbTexture()) or (scrollBar.Track and scrollBar.Track.Thumb)
-    if thumb and thumb.SetVertexColor then
-        if thumb.SetTexture then
-            thumb:SetTexture(addonTable.FLAT_TEX)
-        end
-        if addonTable.IsModernTheme and addonTable.IsModernTheme() then
-            local accent = addonTable.ClassColor or { r = 1, g = 1, b = 1 }
-            thumb:SetVertexColor(accent.r or 1, accent.g or 1, accent.b or 1, 1)
-        else
-            thumb:SetVertexColor(1, 1, 1, 1)
-        end
+    if addonTable.IsModernTheme() then
+        addonTable.ApplyModernScrollBar(scrollBar)
     end
 end
 
-function addonTable.CreateFontDropdown(parent, width)
-    local dropdownButton = addonTable.CreateFlatButton(parent, addonTable.GetActiveFontName(), width)
-    local listFrame = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    listFrame:SetSize(width + 18, 224)
-    listFrame:SetBackdrop({
-        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-        edgeSize = 24,
-        insets = { left = 8, right = 8, top = 8, bottom = 8 }
-    })
-    listFrame:SetBackdropColor(1, 1, 1, 1)
-    listFrame:SetBackdropBorderColor(1, 1, 1, 1)
-    listFrame:SetFrameStrata("FULLSCREEN_DIALOG")
-    listFrame:Hide()
+-- A scroll area with the same bar as the main list. The bar sits just right of the
+-- area and hides when everything fits.
+function addonTable.CreateScrollFrame(parent)
+    local scrollFrame = CreateFrame("ScrollFrame", nil, parent)
+    local scrollBar = CreateFrame("EventFrame", nil, parent, "MinimalScrollBar")
+    scrollBar:SetPoint("TOPLEFT", scrollFrame, "TOPRIGHT", 2, 0)
+    scrollBar:SetPoint("BOTTOMLEFT", scrollFrame, "BOTTOMRIGHT", 2, 0)
+    scrollBar:SetHideIfUnscrollable(true)
+    ScrollUtil.InitScrollFrameWithScrollBar(scrollFrame, scrollBar)
 
-    fontDropdownCounter = fontDropdownCounter + 1
-    local scrollFrame = CreateFrame("ScrollFrame", "SorterClassicFontDropdownScroll" .. fontDropdownCounter, listFrame, "UIPanelScrollFrameTemplate")
-    scrollFrame:SetPoint("TOPLEFT", listFrame, "TOPLEFT", 1, -1)
-    scrollFrame:SetPoint("BOTTOMRIGHT", listFrame, "BOTTOMRIGHT", -24, 1)
-
-    local scrollBar = _G[scrollFrame:GetName() .. "ScrollBar"]
-    local scrollThumb
-    if scrollBar then
-        local upBtn = _G[scrollFrame:GetName() .. "ScrollBarScrollUpButton"]
-        local downBtn = _G[scrollFrame:GetName() .. "ScrollBarScrollDownButton"]
-        if upBtn then upBtn:Hide(); upBtn:SetSize(0.1, 0.1) end
-        if downBtn then downBtn:Hide(); downBtn:SetSize(0.1, 0.1) end
-        local topTex = _G[scrollFrame:GetName() .. "ScrollBarTop"]
-        local bottomTex = _G[scrollFrame:GetName() .. "ScrollBarBottom"]
-        local midTex = _G[scrollFrame:GetName() .. "ScrollBarMiddle"]
-        if topTex then topTex:Hide() end
-        if bottomTex then bottomTex:Hide() end
-        if midTex then midTex:Hide() end
-        scrollThumb = scrollBar:GetThumbTexture()
-        if scrollThumb then
-            scrollThumb:SetTexture(addonTable.FLAT_TEX)
-            scrollThumb:SetSize(8, 60)
-        end
-        if addonTable.ApplyScrollBarChrome then
-            addonTable.ApplyScrollBarChrome(scrollBar)
-        end
-        scrollBar:SetWidth(8)
-    end
-
-    local child = CreateFrame("Frame")
-    child:SetSize(width, 1)
-    scrollFrame:SetScrollChild(child)
-
-    local optionButtons = {}
-
-    local function RefreshOptions()
-        local fontNames = addonTable.GetAvailableFontNames()
-        child:SetHeight(math.max(1, #fontNames * 22))
-
-        for _, button in ipairs(optionButtons) do
-            button:Hide()
-        end
-
-        for index, fontName in ipairs(fontNames) do
-            local optionButton = optionButtons[index]
-            if not optionButton then
-                optionButton = CreateFrame("Button", nil, child, "UIPanelButtonTemplate")
-                optionButton.text = optionButton.Text
-                if optionButton.text then
-                    optionButton.text:SetJustifyH("LEFT")
-                end
-                optionButtons[index] = optionButton
-            end
-
-            optionButton:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -((index - 1) * 22))
-            optionButton:SetSize(width, 22)
-
-            local fontPath = addonTable.GetFontPath(fontName)
-            optionButton.text:SetFont(fontPath, 12, "")
-            optionButton.text:SetShadowColor(0, 0, 0, 1)
-            optionButton.text:SetShadowOffset(1, -1)
-            optionButton:SetText(fontName)
-            optionButton:SetScript("OnClick", function()
-                addonTable.SetActiveFont(fontName)
-                addonTable.RefreshRegisteredFontDropdowns()
-                listFrame:Hide()
-            end)
-            optionButton:Show()
-        end
-    end
-
-    function dropdownButton:RefreshSelection()
-        self.text:SetText(addonTable.GetActiveFontName())
-    end
-
-    dropdownButton:SetScript("OnClick", function(self)
-        RefreshOptions()
-        if listFrame:IsShown() then
-            listFrame:Hide()
-        else
-            listFrame:ClearAllPoints()
-            listFrame:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -2)
-            listFrame:Show()
-        end
+    addonTable.ApplyScrollBarChrome(scrollBar)
+    addonTable.RegisterThemeRefresh("scroll_bar_" .. tostring(scrollBar), function()
+        addonTable.ApplyScrollBarChrome(scrollBar)
     end)
-
-    addonTable.RegisterFontDropdown(dropdownButton)
-    addonTable.RegisterThemeRefresh("font_dropdown_" .. tostring(dropdownButton), function()
-        if scrollBar and addonTable.ApplyScrollBarChrome then
-            addonTable.ApplyScrollBarChrome(scrollBar)
-        end
-        if listFrame:IsShown() then
-            RefreshOptions()
-        end
-    end)
-    dropdownButton:RefreshSelection()
-
-    return dropdownButton, listFrame
+    return scrollFrame
 end
 
-addonTable.SetActiveFont(OakLFGSorterDB.fontName)
+LoadThemeColors()
 
-local fontEventFrame = CreateFrame("Frame")
-fontEventFrame:RegisterEvent("PLAYER_LOGIN")
-fontEventFrame:SetScript("OnEvent", function()
-    ReapplySavedFont()
-    addonTable.ApplyTheme()
-    if C_Timer and C_Timer.After then
-        C_Timer.After(0, ReapplySavedFont)
-        C_Timer.After(0, addonTable.ApplyTheme)
-        C_Timer.After(1, ReapplySavedFont)
-        C_Timer.After(1, addonTable.ApplyTheme)
-    end
-end)
-
-if LSM and LSM.RegisterCallback then
-    pcall(function()
-        LSM:RegisterCallback(addonTable, "LibSharedMedia_Registered", function(_, mediaType)
-            if mediaType == "font" then
-                ReapplySavedFont()
-            end
-        end)
-    end)
-end
-
--- Colors & Styling
-addonTable.FLAT_TEX = "Interface\\Buttons\\WHITE8X8"
-local initialThemeColors = addonTable.GetThemeStyleColors() or CLASSIC_BLIZZARD_THEME
-addonTable.ClassColor = addonTable.GetThemeAccentColor()
-addonTable.OAK_COLOR_BG = CopyThemeArray(initialThemeColors.bg)
-addonTable.OAK_COLOR_PANE = CopyThemeArray(initialThemeColors.pane)
-addonTable.OAK_COLOR_BORDER = CopyThemeArray(initialThemeColors.border)
-addonTable.ROW_COLOR_A = CopyThemeArray(initialThemeColors.rowA)
-addonTable.ROW_COLOR_B = CopyThemeArray(initialThemeColors.rowB)
-addonTable.OAK_COLOR_STICKY = CopyThemeArray(initialThemeColors.stickyPanel)
-addonTable.OAK_COLOR_CONTEXT = CopyThemeArray(initialThemeColors.contextBar)
-addonTable.OAK_COLOR_QUICKSIGNUP = CopyThemeArray(initialThemeColors.quickSignupBar)
-addonTable.OAK_COLOR_SLIDER_TRACK = CopyThemeArray(initialThemeColors.sliderTrack)
-addonTable.OAK_COLOR_TOGGLE_OFF = CopyThemeArray(initialThemeColors.toggleOffFill)
-addonTable.OAK_COLOR_TITLEBAR = CopyThemeArray(initialThemeColors.titleBar)
-addonTable.OAK_COLOR_DROPDOWN_HOVER = CopyThemeArray(initialThemeColors.dropdownHover)
-addonTable.OAK_COLOR_STICKY_ACCENT = CopyThemeArray(initialThemeColors.stickyAccent)
-addonTable.OAK_COLOR_STICKY_ACCENT_SOFT = CopyThemeArray(initialThemeColors.stickyAccentSoft)
-addonTable.OAK_COLOR_TITLE_TINT = CopyThemeArray(initialThemeColors.titleTint)
-addonTable.OAK_COLOR_BUTTON_INACTIVE = CopyThemeArray(initialThemeColors.buttonInactive)
-addonTable.OAK_COLOR_TOGGLE_ACTIVE = CopyThemeArray(initialThemeColors.toggleActiveFill)
-addonTable.OAK_COLOR_TOGGLE_ACTIVE_BORDER = CopyThemeArray(initialThemeColors.toggleActiveBorder)
-addonTable.OAK_COLOR_TOGGLE_INACTIVE = CopyThemeArray(initialThemeColors.toggleInactiveFill)
-addonTable.OAK_COLOR_TOGGLE_INACTIVE_BORDER = CopyThemeArray(initialThemeColors.toggleInactiveBorder)
-addonTable.OAK_COLOR_TEXT = CopyThemeArray(initialThemeColors.text)
-addonTable.OAK_COLOR_TEXT_MUTED = CopyThemeArray(initialThemeColors.textMuted)
-addonTable.OAK_COLOR_PANEL_TITLE_BG = CopyThemeArray(initialThemeColors.panelTitleBg)
-addonTable.OAK_COLOR_PANEL_INNER = CopyThemeArray(initialThemeColors.panelInner)
-addonTable.OAK_COLOR_PANEL_INNER_BORDER = CopyThemeArray(initialThemeColors.panelInnerBorder)
-addonTable.OAK_COLOR_PANEL_TRIM = CopyThemeArray(initialThemeColors.panelTrim)
+-- The space between a side panel's edge and its content. Classic frames have a thick border.
+addonTable.SIDE_PANEL_PADDING = addonTable.IsModernTheme() and 12 or 18
 
 function addonTable.GetBackdropStyle(kind)
     if kind == "button" then
@@ -2292,7 +2137,7 @@ function addonTable.CreateFlatButton(parent, label, width)
         end
         textMeasureFrame:SetText(self.text:GetText() or "")
 
-        local targetWidth = math.ceil((textMeasureFrame:GetUnboundedStringWidth() or 0) + (self.autoWidthPadding or 20))
+        local targetWidth = math.ceil((textMeasureFrame:GetUnboundedStringWidth() or 0) + (self.autoWidthPadding or 20) + (self.icon and 18 or 0))
         targetWidth = math.max(self.autoWidthMin or 0, targetWidth)
         if self.autoWidthMax then
             targetWidth = math.min(self.autoWidthMax, targetWidth)
@@ -2312,65 +2157,23 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
         local dropdownButton = addonTable.CreateFlatButton(parent, labelProvider(), width)
         local inheritedSetAutoWidth = dropdownButton.SetAutoWidth
         dropdownButton.arrow = dropdownButton:CreateTexture(nil, "ARTWORK")
-        dropdownButton.arrow:SetSize(10, 10)
-        dropdownButton.arrow:SetPoint("RIGHT", dropdownButton, "RIGHT", -6, 0)
-        dropdownButton.arrow:SetTexture("Interface\\BUTTONS\\Arrow-Down-Up")
-        dropdownButton.arrow:SetVertexColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
+        dropdownButton.arrow:SetSize(14, 14)
+        dropdownButton.arrow:SetPoint("RIGHT", dropdownButton, "RIGHT", -5, 0)
+        addonTable.SetIcon(dropdownButton.arrow, "chevron")
         dropdownButton.text:ClearAllPoints()
         dropdownButton.text:SetPoint("LEFT", dropdownButton, "LEFT", 8, 0)
         dropdownButton.text:SetPoint("RIGHT", dropdownButton.arrow, "LEFT", -4, 0)
-        dropdownButton.text:SetJustifyH("CENTER")
-        dropdownButton:HookScript("OnEnter", function(self)
-            ApplyModernInteractiveBorder(self, true)
-            if self.text then
-                self.text:SetTextColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-            end
-            if self.arrow then
-                self.arrow:SetVertexColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-            end
-        end)
-        dropdownButton:HookScript("OnLeave", function(self)
-            ApplyModernInteractiveBorder(self, false)
-            if self.text then
-                self.text:SetTextColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-            end
-            if self.arrow then
-                self.arrow:SetVertexColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-            end
-        end)
+        dropdownButton.text:SetJustifyH("LEFT")
 
         local listFrame = CreateFrame("Frame", nil, parent, "BackdropTemplate")
         addonTable.ApplyBackdropStyle(listFrame, "panel")
         listFrame:SetBackdropColor(unpack(addonTable.OAK_COLOR_BG))
-        listFrame:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
+        listFrame:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
         listFrame:SetFrameStrata("FULLSCREEN_DIALOG")
         listFrame:Hide()
 
-        fontDropdownCounter = fontDropdownCounter + 1
-        local scrollFrame = CreateFrame("ScrollFrame", "SorterClassicSimpleDropdownScroll" .. fontDropdownCounter, listFrame, "UIPanelScrollFrameTemplate")
+        local scrollFrame = addonTable.CreateScrollFrame(listFrame)
         scrollFrame:SetPoint("TOPLEFT", listFrame, "TOPLEFT", 1, -1)
-        scrollFrame:SetPoint("BOTTOMRIGHT", listFrame, "BOTTOMRIGHT", -24, 1)
-
-        local scrollBar = _G[scrollFrame:GetName() .. "ScrollBar"]
-        local scrollThumb
-        if scrollBar then
-            local upBtn = _G[scrollFrame:GetName() .. "ScrollBarScrollUpButton"]
-            local downBtn = _G[scrollFrame:GetName() .. "ScrollBarScrollDownButton"]
-            if upBtn then upBtn:Hide(); upBtn:SetSize(0.1, 0.1) end
-            if downBtn then downBtn:Hide(); downBtn:SetSize(0.1, 0.1) end
-            local topTex = _G[scrollFrame:GetName() .. "ScrollBarTop"]
-            local bottomTex = _G[scrollFrame:GetName() .. "ScrollBarBottom"]
-            local midTex = _G[scrollFrame:GetName() .. "ScrollBarMiddle"]
-            if topTex then topTex:Hide() end
-            if bottomTex then bottomTex:Hide() end
-            if midTex then midTex:Hide() end
-            scrollThumb = scrollBar:GetThumbTexture()
-            if scrollThumb then
-                scrollThumb:SetTexture(addonTable.FLAT_TEX)
-                scrollThumb:SetSize(8, 60)
-            end
-            scrollBar:SetWidth(8)
-        end
 
         local child = CreateFrame("Frame")
         child:SetSize(width, 1)
@@ -2387,7 +2190,11 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
         local function RefreshOptions()
             local options = optionListProvider() or {}
             local height = math.min(#options, 8) * 22 + 2
-            listFrame:SetSize(width + 18, math.max(height, 24))
+            -- A list that scrolls keeps its right edge free for the scroll bar.
+            local barWidth = #options > 8 and 12 or 1
+            local optionWidth = width - 1 - barWidth
+            listFrame:SetSize(width, math.max(height, 24))
+            scrollFrame:SetPoint("BOTTOMRIGHT", listFrame, "BOTTOMRIGHT", -barWidth, 1)
             child:SetHeight(math.max(1, #options * 22))
 
             for _, button in ipairs(optionButtons) do
@@ -2412,8 +2219,11 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
                 end
 
                 optionButton:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -((index - 1) * 22))
-                optionButton:SetSize(width, 22)
+                optionButton:SetSize(optionWidth, 22)
                 optionButton.bg:SetColorTexture(unpack(addonTable.OAK_COLOR_BG))
+                if option.font then
+                    optionButton.text:SetFont(option.font, 12, "")
+                end
                 optionButton.text:SetText(option.label)
                 if option.separator then
                     optionButton.separator:SetColorTexture(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 0.45)
@@ -2469,12 +2279,9 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
 
         addonTable.RegisterThemeRefresh("simple_dropdown_" .. tostring(dropdownButton), function()
             listFrame:SetBackdropColor(unpack(addonTable.OAK_COLOR_BG))
-            listFrame:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
+            listFrame:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
             if dropdownButton.arrow then
                 dropdownButton.arrow:SetVertexColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-            end
-            if scrollThumb then
-                scrollThumb:SetVertexColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
             end
             RefreshSelection()
             if listFrame:IsShown() then
@@ -2531,7 +2338,12 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
             if option.separator then
                 rootDescription:CreateTitle(option.label or "")
             else
-                rootDescription:CreateRadio(option.label or "", IsSelected, SelectOption, option)
+                local radio = rootDescription:CreateRadio(option.label or "", IsSelected, SelectOption, option)
+                if option.font then
+                    radio:AddInitializer(function(button)
+                        button.fontString:SetFont(option.font, 12, "")
+                    end)
+                end
             end
         end
     end)
@@ -2540,19 +2352,20 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
         RefreshSelection()
     end
 
-    function dropdownButton:SetAutoWidth(minWidth, maxWidth, padding)
+    function dropdownButton:RefreshAutoWidth()
         if not textMeasureFrame then
             textMeasureFrame = UIParent:CreateFontString(nil, "ARTWORK", "SorterClassic_FontRegular")
             textMeasureFrame:Hide()
         end
         textMeasureFrame:SetFontObject(GameFontNormal)
         textMeasureFrame:SetText(labelProvider() or "")
-        local targetWidth = math.ceil((textMeasureFrame:GetUnboundedStringWidth() or 0) + (tonumber(padding) or 32))
-        targetWidth = math.max(tonumber(minWidth) or width or 0, targetWidth)
-        if maxWidth then
-            targetWidth = math.min(maxWidth, targetWidth)
-        end
-        self:SetWidth(targetWidth)
+        local textWidth = math.ceil(textMeasureFrame:GetUnboundedStringWidth()) + self.autoWidthPadding
+        self:SetWidth(math.min(self.autoWidthMax, math.max(self.autoWidthMin, textWidth)))
+    end
+
+    function dropdownButton:SetAutoWidth(minWidth, maxWidth, padding)
+        self.autoWidthMin, self.autoWidthMax, self.autoWidthPadding = minWidth, maxWidth, padding
+        self:RefreshAutoWidth()
     end
 
     addonTable.RegisterThemeRefresh("simple_dropdown_" .. tostring(dropdownButton), function()
@@ -2563,58 +2376,25 @@ function addonTable.CreateSimpleDropdown(parent, width, labelProvider, optionLis
     return dropdownButton, nil
 end
 
-function addonTable.CreateThemeModeDropdown(parent, width)
-    return addonTable.CreateSimpleDropdown(
+function addonTable.CreateFontDropdown(parent, width)
+    local dropdownButton, listFrame = addonTable.CreateSimpleDropdown(
         parent,
         width,
-        function() return addonTable.GetThemeModeLabel() end,
+        addonTable.GetActiveFontName,
         function()
             local options = {}
-            for _, themeMode in ipairs(addonTable.ThemeModes) do
-                table.insert(options, { id = themeMode.id, label = themeMode.label })
+            for _, fontName in ipairs(addonTable.GetAvailableFontNames()) do
+                table.insert(options, { id = fontName, label = fontName, font = addonTable.GetFontPath(fontName) })
             end
             return options
         end,
         function(id)
-            addonTable.SetThemeMode(id)
+            addonTable.SetActiveFont(id)
+            addonTable.RefreshRegisteredFontDropdowns()
         end
     )
-end
-
-function addonTable.CreateThemeDropdown(parent, width)
-    return addonTable.CreateSimpleDropdown(
-        parent,
-        width,
-        function() return addonTable.GetThemePresetLabel() end,
-        function()
-            local options = {}
-            for _, preset in ipairs(addonTable.ThemePresets) do
-                table.insert(options, { id = preset.id, label = preset.label })
-            end
-            return options
-        end,
-        function(id)
-            addonTable.SetThemePreset(id)
-        end
-    )
-end
-
-function addonTable.CreateThemeStyleDropdown(parent, width)
-    return addonTable.CreateSimpleDropdown(
-        parent,
-        width,
-        function() return addonTable.GetThemeStyleLabel() end,
-        function()
-            local options = {}
-            for _, style in ipairs(addonTable.ThemeStyles) do
-                table.insert(options, { id = style.id, label = style.label })
-            end
-            return options
-        end,
-        function(id)
-            addonTable.SetThemeStyle(id)
-        end
-    )
+    addonTable.RegisterFontDropdown(dropdownButton)
+    return dropdownButton, listFrame
 end
 
 function addonTable.CreateCogButton(parent, size)

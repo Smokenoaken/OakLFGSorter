@@ -5,6 +5,7 @@
 ## IconTexture: Interface\AddOns\OakLFGSorter\Media\icon.png
 ## Version: 4.0.34
 ## X-Wago-ID: 96d2nXGO
+## LoadSavedVariablesFirst: 1
 ## SavedVariables: OakLFGSorterDB
 ## SavedVariablesPerCharacter: OakLFGSorterCharDB
 
@@ -22,14 +23,19 @@ RegionInfo.lua
 Search_Config.lua
 Search_FilterModes.lua
 UI_Header.lua
+Modern.lua
 UI_Filters.lua
-UI_SidePanels.lua
+UI_Options.lua
+UI_Supporters.lua
 UI_Rows.lua
 Core.lua
 Party_Keys.lua
+Listing.lua
+Queue.lua
 MythicPlus_Panel.lua
 MinimapButton.lua
 DataBroker.lua
 Search_Signup.lua
 Blizzard_Settings.lua
+Tutorial.lua
 Search_Integration.lua

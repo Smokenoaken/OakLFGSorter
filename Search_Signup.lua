@@ -1,4 +1,4 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
 local L = addonTable.L
 
 -- Unified browser: the quick signup bar now lives inside OAK_LFG
@@ -68,14 +68,7 @@ local function GetPaneColor()
     return addonTable.OAK_COLOR_PANE or {0.137, 0.141, 0.172, 1}
 end
 
-local function GetQuickSignupBarColor()
-    return addonTable.OAK_COLOR_QUICKSIGNUP or {0.08, 0.08, 0.10, 0.75}
-end
-
-local function GetToggleOffColor()
-    return addonTable.OAK_COLOR_TOGGLE_OFF or {0.08, 0.08, 0.10, 0.95}
-end
-
+local IS_MODERN = addonTable.IsModernTheme()
 local quickSignupBar
 
 local function GetThemeLayoutPad()
@@ -92,7 +85,7 @@ local function ApplyQuickSignupBarInsets()
     local pad = GetThemeLayoutPad()
     quickSignupBar:ClearAllPoints()
     quickSignupBar:SetPoint("BOTTOMLEFT", OAK_LFG, "BOTTOMLEFT", 8 + pad, 33)
-    quickSignupBar:SetPoint("BOTTOMRIGHT", OAK_LFG, "BOTTOMRIGHT", -30 - pad, 33)
+    quickSignupBar:SetPoint("BOTTOMRIGHT", OAK_LFG, "BOTTOMRIGHT", (IS_MODERN and -10 or -30) - pad, 33)
 end
 
 local quickSignupState = {
@@ -106,7 +99,6 @@ local quickSignupState = {
     noteFallbackWarnedForDialog = false,
     applicationTimes = {},
 }
-local EnsureQueueRoleSelectorHooks
 local GetSignupNoteEditBox
 
 local SIGNUP_COOLDOWN_DURATION = 1.5  -- Blizzard server-side throttle estimate (seconds)
@@ -195,26 +187,6 @@ local function GetPlayerQuickSignupCapabilities()
     return SEARCH_ROLE_CAPABILITIES[classToken or ""] or { DAMAGER = true }
 end
 
-local function GetPreferredPlayerRole()
-    local role = UnitGroupRolesAssigned and UnitGroupRolesAssigned("player") or nil
-    if role and role ~= "NONE" and role ~= "" then
-        return role
-    end
-
-    if GetSpecialization and GetSpecializationInfo and GetSpecializationRoleByID then
-        local specIndex = GetSpecialization()
-        if specIndex then
-            local specID = GetSpecializationInfo(specIndex)
-            local specRole = specID and GetSpecializationRoleByID(specID)
-            if specRole and specRole ~= "NONE" then
-                return specRole
-            end
-        end
-    end
-
-    return "DAMAGER"
-end
-
 local function GetDefaultQuickSignupRoles()
     local availableRoles = GetPlayerQuickSignupCapabilities()
     local roles = {
@@ -223,7 +195,7 @@ local function GetDefaultQuickSignupRoles()
         DAMAGER = false,
     }
 
-    local preferredRole = GetPreferredPlayerRole()
+    local preferredRole = addonTable.GetUnitRole("player")
     if availableRoles[preferredRole] then
         roles[preferredRole] = true
     elseif availableRoles.DAMAGER then
@@ -279,139 +251,7 @@ function CopyQuickSignupRoles(roleSource)
     return roles
 end
 
-local function GetQueueRoleButton(roleKey, framePrefix)
-    local suffixByRole = {
-        TANK = "Tank",
-        HEALER = "Healer",
-        DAMAGER = "DPS",
-    }
-
-    local suffix = suffixByRole[roleKey]
-    if not suffix or not framePrefix then
-        return nil
-    end
-
-    return _G[framePrefix .. "RoleButton" .. suffix]
-end
-
-local function GetAllQueueRoleButtons()
-    local buttons = {}
-    for _, framePrefix in ipairs({ "LFDQueueFrame", "RaidFinderQueueFrame" }) do
-        for _, roleKey in ipairs(quickSignupState.roleOrder) do
-            local button = GetQueueRoleButton(roleKey, framePrefix)
-            if button then
-                buttons[#buttons + 1] = button
-            end
-        end
-    end
-    return buttons
-end
-
-local function ReadQueueRolesFromAPI()
-    if type(GetLFGRoles) ~= "function" then
-        return nil
-    end
-
-    local ok, a, b, c, d = pcall(GetLFGRoles)
-    if not ok then
-        return nil
-    end
-
-    if type(d) == "boolean" then
-        return {
-            TANK = b == true,
-            HEALER = c == true,
-            DAMAGER = d == true,
-        }
-    end
-
-    if type(a) == "boolean" or type(b) == "boolean" or type(c) == "boolean" then
-        return {
-            TANK = a == true,
-            HEALER = b == true,
-            DAMAGER = c == true,
-        }
-    end
-
-    return nil
-end
-
-local function ReadQueueRolesFromButtons()
-    local roles = {
-        TANK = false,
-        HEALER = false,
-        DAMAGER = false,
-    }
-    local foundAny = false
-
-    for _, framePrefix in ipairs({ "LFDQueueFrame", "RaidFinderQueueFrame" }) do
-        for _, roleKey in ipairs(quickSignupState.roleOrder) do
-            local button = GetQueueRoleButton(roleKey, framePrefix)
-            local toggleButton = button and (button.checkButton or button.CheckButton or button)
-            if toggleButton and toggleButton.GetChecked then
-                local ok, isChecked = pcall(toggleButton.GetChecked, toggleButton)
-                if ok then
-                    roles[roleKey] = roles[roleKey] or isChecked == true
-                    foundAny = true
-                end
-            end
-        end
-    end
-
-    if not foundAny then
-        return nil
-    end
-
-    return roles
-end
-
-local function ReadCurrentQueueRoles()
-    return ReadQueueRolesFromAPI() or ReadQueueRolesFromButtons()
-end
-
-local function WriteQueueRolesWithAPI(roleSettings)
-    if type(SetLFGRoles) ~= "function" then
-        return false
-    end
-
-    local ok = pcall(SetLFGRoles, roleSettings.TANK == true, roleSettings.HEALER == true, roleSettings.DAMAGER == true)
-    return ok == true
-end
-
-local function SetQueueRoleButtonState(button, shouldEnable)
-    if not button then
-        return
-    end
-
-    local toggleButton = button.checkButton or button.CheckButton or button
-    local isChecked = false
-    if toggleButton.GetChecked then
-        local ok, value = pcall(toggleButton.GetChecked, toggleButton)
-        isChecked = ok and value and true or false
-    end
-
-    if isChecked ~= shouldEnable and toggleButton.Click then
-        pcall(toggleButton.Click, toggleButton)
-    elseif toggleButton.SetChecked then
-        pcall(toggleButton.SetChecked, toggleButton, shouldEnable)
-    end
-end
-
-local function WriteQueueRolesToButtons(roleSettings)
-    local foundAny = false
-    for _, framePrefix in ipairs({ "LFDQueueFrame", "RaidFinderQueueFrame" }) do
-        for _, roleKey in ipairs(quickSignupState.roleOrder) do
-            local button = GetQueueRoleButton(roleKey, framePrefix)
-            if button then
-                SetQueueRoleButtonState(button, roleSettings[roleKey] == true)
-                foundAny = true
-            end
-        end
-    end
-    return foundAny
-end
-
-local function SyncQueueRoleSelectorsFromOakRoles()
+local function SendRolesToQueues()
     local roleSettings = CopyQuickSignupRoles(GetSavedQuickSignupRoles())
     local availableRoles = GetPlayerQuickSignupCapabilities()
 
@@ -433,22 +273,17 @@ local function SyncQueueRoleSelectorsFromOakRoles()
         roleSettings = CopyQuickSignupRoles(GetDefaultQuickSignupRoles())
     end
 
-    local wroteViaAPI = WriteQueueRolesWithAPI(roleSettings)
-    local wroteViaButtons = WriteQueueRolesToButtons(roleSettings)
-    return wroteViaAPI or wroteViaButtons
+    local isLeader = GetLFGRoles()
+    SetLFGRoles(isLeader, roleSettings.TANK, roleSettings.HEALER, roleSettings.DAMAGER)
 end
 
-local function SyncOakRolesFromQueueSelectors()
-    local queueRoles = ReadCurrentQueueRoles()
-    if not queueRoles then
-        return false
-    end
-
+local function TakeRolesFromQueues()
+    local _, tank, healer, damager = GetLFGRoles()
     local availableRoles = GetPlayerQuickSignupCapabilities()
     local normalized = {
-        TANK = availableRoles.TANK == true and queueRoles.TANK == true or false,
-        HEALER = availableRoles.HEALER == true and queueRoles.HEALER == true or false,
-        DAMAGER = availableRoles.DAMAGER == true and queueRoles.DAMAGER == true or false,
+        TANK = availableRoles.TANK == true and tank == true,
+        HEALER = availableRoles.HEALER == true and healer == true,
+        DAMAGER = availableRoles.DAMAGER == true and damager == true,
     }
 
     local hasEnabledRole = false
@@ -767,11 +602,17 @@ local function HookSignupNoteFallback()
 end
 
 local function CreateQuickSignupToggle(parent)
-    local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    local box = CreateFrame("CheckButton", nil, parent, IS_MODERN and "BackdropTemplate" or "UICheckButtonTemplate")
     box:SetSize(14, 14)
+    if IS_MODERN then
+        addonTable.ApplyBackdropStyle(box, "button")
+    end
 
     function box:SetState(isActive)
         self:SetChecked(isActive == true)
+        if IS_MODERN then
+            addonTable.ApplyToggleVisual(self, nil, isActive == true)
+        end
     end
 
     return box
@@ -836,7 +677,10 @@ local function CreateQuickSignupRoleButton(parent, roleKey, tooltipText)
 end
 
 addonTable.RegisterThemeRefresh("search_signup_theme", function()
-    ApplyQuickSignupBarInsets()
+    if IS_MODERN then
+        quickSignupBar:SetBackdropColor(unpack(GetPaneColor()))
+        quickSignupBar:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
+    end
     if addonTable.UpdateSearchQuickSignupControls then
         addonTable.UpdateSearchQuickSignupControls()
     end
@@ -844,20 +688,25 @@ end)
 
 -- Bar sits above OAK_LFG's footer row; shown only in browser mode
 quickSignupBar = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
-quickSignupBar:SetHeight(24)
-quickSignupBar:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 10,
-    insets = { left = 2, right = 2, top = 2, bottom = 2 },
-})
-quickSignupBar:SetBackdropColor(0.05, 0.05, 0.05, 0.75)
-quickSignupBar:SetBackdropBorderColor(0.35, 0.35, 0.35, 0.9)
+quickSignupBar:SetHeight(IS_MODERN and 28 or 24)
+if IS_MODERN then
+    addonTable.ApplyBackdropStyle(quickSignupBar, "panel")
+else
+    quickSignupBar:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 10,
+        insets = { left = 2, right = 2, top = 2, bottom = 2 },
+    })
+    quickSignupBar:SetBackdropColor(0.05, 0.05, 0.05, 0.75)
+    quickSignupBar:SetBackdropBorderColor(0.35, 0.35, 0.35, 0.9)
+end
 ApplyQuickSignupBarInsets()
 quickSignupBar:SetFrameStrata("DIALOG")
 quickSignupBar:SetFrameLevel(OAK_LFG:GetFrameLevel() + 20)
 quickSignupBar:Hide()  -- shown by SetCurrentViewMode("browser")
 addonTable.quickSignupBar = quickSignupBar
+addonTable.HelpTargets.quickSignUp = quickSignupBar
 if addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() == "browser" then
     quickSignupBar:Show()
 end
@@ -894,12 +743,19 @@ cooldownLabel:SetWordWrap(false)
 cooldownLabel:SetScale(0.9)
 cooldownLabel:Hide()
 
-local cancelOldestBtn = CreateFrame("Button", nil, quickSignupBar, "UIPanelButtonTemplate")
-cancelOldestBtn:SetSize(72, 15)
-local cancelOldestLabel = cancelOldestBtn:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-cancelOldestLabel:SetPoint("CENTER")
-cancelOldestLabel:SetText(L["Cancel Oldest"])
-cancelOldestLabel:SetTextColor(1, 0.82, 0)
+local cancelOldestBtn
+if IS_MODERN then
+    cancelOldestBtn = addonTable.CreateFlatButton(quickSignupBar, L["Cancel Oldest"], 90)
+    cancelOldestBtn:SetAutoWidth(80, 130, 16)
+    cancelOldestBtn:SetHeight(20)
+else
+    cancelOldestBtn = CreateFrame("Button", nil, quickSignupBar, "UIPanelButtonTemplate")
+    cancelOldestBtn:SetSize(72, 15)
+    local label = cancelOldestBtn:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
+    label:SetPoint("CENTER")
+    label:SetText(L["Cancel Oldest"])
+    label:SetTextColor(1, 0.82, 0)
+end
 local persistNoteToggleLabel = quickSignupBar:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 persistNoteToggleLabel:SetPoint("RIGHT", quickSignupBar, "RIGHT", -12, 0)
 persistNoteToggleLabel:SetText(L["Keep Note This Session"])
@@ -928,8 +784,6 @@ persistNoteToggleBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
 persistNoteTooltipRegion:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 function addonTable.UpdateSearchQuickSignupControls()
-    EnsureQueueRoleSelectorHooks()
-
     if addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() == "browser" then
         quickSignupBar:Show()
     end
@@ -1138,42 +992,15 @@ local function FallbackShowSignupDialog(searchResultID)
     return false
 end
 
-local function HandleQueueRoleSelectorChanged()
-    local changed = SyncOakRolesFromQueueSelectors()
-    if changed then
+-- One set of roles for the whole game: follow changes made in Oak's queue panel or Blizzard's.
+local roleEventFrame = CreateFrame("Frame")
+roleEventFrame:RegisterEvent("LFG_ROLE_UPDATE")
+roleEventFrame:SetScript("OnEvent", function()
+    if TakeRolesFromQueues() then
         addonTable.UpdateSearchQuickSignupControls()
         ApplySavedRolesToVisibleDialog()
     end
-end
-
-local function HookQueueRoleSelector(button)
-    if not button or button.OakQuickSignupRoleSyncHooked then
-        return
-    end
-
-    button:HookScript("OnClick", HandleQueueRoleSelectorChanged)
-    button.OakQuickSignupRoleSyncHooked = true
-end
-
-EnsureQueueRoleSelectorHooks = function()
-    for _, button in ipairs(GetAllQueueRoleButtons()) do
-        HookQueueRoleSelector(button)
-    end
-
-    if LFDQueueFrame and not LFDQueueFrame.OakQuickSignupRoleSyncHooked then
-        LFDQueueFrame:HookScript("OnShow", function()
-            HandleQueueRoleSelectorChanged()
-        end)
-        LFDQueueFrame.OakQuickSignupRoleSyncHooked = true
-    end
-
-    if RaidFinderQueueFrame and not RaidFinderQueueFrame.OakQuickSignupRoleSyncHooked then
-        RaidFinderQueueFrame:HookScript("OnShow", function()
-            HandleQueueRoleSelectorChanged()
-        end)
-        RaidFinderQueueFrame.OakQuickSignupRoleSyncHooked = true
-    end
-end
+end)
 
 quickSignupToggleBox:SetScript("OnClick", function(self)
     SetQuickSignupEnabled(not IsQuickSignupEnabled())
@@ -1219,13 +1046,12 @@ for _, roleKey in ipairs(quickSignupState.roleOrder) do
         roleSettings[self.roleKey] = not roleSettings[self.roleKey]
         addonTable.UpdateSearchQuickSignupControls()
         ApplySavedRolesToVisibleDialog()
-        SyncQueueRoleSelectorsFromOakRoles()
+        SendRolesToQueues()
     end)
 end
 
 function addonTable.EnsureSearchSignupHooks()
     UpdatePersistentNotePatch()
-    EnsureQueueRoleSelectorHooks()
     HookSignupNoteFallback()
 
     if not LFGListApplicationDialog or LFGListApplicationDialog.OakQuickSignupHooked then
@@ -1346,9 +1172,7 @@ function addonTable.SetPersistSignupNoteEnabled(enabled)
     SetPersistSignupNoteEnabled(enabled)
     UpdatePersistentNotePatch()
     persistNoteToggleBox:SetState(IsPersistSignupNoteEnabled())
-    if addonTable.RefreshBlizzardSettingsPanel then
-        addonTable.RefreshBlizzardSettingsPanel()
-    end
+    addonTable.RefreshOptionsPanel()
 end
 
 addonTable.UpdateSearchQuickSignupControls()

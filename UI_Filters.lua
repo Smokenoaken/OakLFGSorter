@@ -1,4 +1,4 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
 local L = addonTable.L
 local OAK_LFG = addonTable.OAK_LFG
 
@@ -19,11 +19,11 @@ local roleToggleBoxes = {}
 local quickFilterButtons = {}
 local browserFilterButtons = {}
 local browserActivityButtons = {}
+local raidRangeRows = {}
 local BrowserFilterState
 local SyncVisibleBrowserActivityButtonStates
 local browserMinRatingBox
 local BROWSER_FILTER_VERSION = 8
-local GetPartyRoleSupply
 local ROLE_REMAINING_KEYS = {
     TANK = "TANK_REMAINING",
     HEALER = "HEALER_REMAINING",
@@ -33,20 +33,11 @@ addonTable.UtilityRoleOptions = addonTable.UtilityRoleOptions or {
     LUST = { HEALER = true, DAMAGER = true },
     BREZ = { TANK = true, HEALER = true, DAMAGER = true },
 }
-local applicantRegionToggleBox
-local applicantRegionToggleLabel
 local applicantRegionFilterButtons = {}
 local applicantRegionFilterLabels = {}
-local browserRegionToggleBox
-local browserRegionToggleLabel
 local regionFilterButtons = {}
 local regionFilterLabels = {}
 local browserRegionFilterLabel
-local optionsStyleButton
-local optionsStyleList
-local optionsThemeButton
-local optionsThemeList
-local optionsThemeColorButton
 local categoryDropdownButton
 local categoryDropdownList
 local ResetSharedRegionFilters
@@ -97,55 +88,27 @@ local function BrowserModeUsesGroupUtilityFilters(mode)
 end
 
 local function SetQuickFilterButtonState(button, isActive)
-    if not button then return end
-    local isModernTheme = addonTable.IsModernTheme and addonTable.IsModernTheme()
-    local textR, textG, textB = 1, 0.82, 0
-    if isModernTheme then
-        textR = addonTable.ClassColor.r or 1
-        textG = addonTable.ClassColor.g or 1
-        textB = addonTable.ClassColor.b or 1
+    button.text:SetFontObject("SorterClassic_FontRegular")
+    if addonTable.IsModernTheme() then
+        addonTable.SetModernButtonActive(button, isActive)
+        return
     end
 
+    button:SetButtonState(isActive and "PUSHED" or "NORMAL", isActive)
     if isActive then
-        if (not isModernTheme) and button.SetButtonState then
-            button:SetButtonState("PUSHED", true)
-        end
-        if (not isModernTheme) and button.LockHighlight then
-            button:LockHighlight()
-        end
-        button:SetBackdropColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-        if button.text then
-            if button.text.SetFontObject then
-                button.text:SetFontObject("SorterClassic_FontRegular")
-            end
-            button.text:ClearAllPoints()
-            button.text:SetTextColor(textR, textG, textB, 1)
-            button.text:SetPoint("CENTER", button, "CENTER", isModernTheme and 0 or 1, isModernTheme and 0 or -1)
-        end
+        button:LockHighlight()
     else
-        if (not isModernTheme) and button.SetButtonState then
-            button:SetButtonState("NORMAL", false)
-        end
-        if (not isModernTheme) and button.UnlockHighlight then
-            button:UnlockHighlight()
-        end
-        button:SetBackdropColor(unpack(addonTable.OAK_COLOR_PANE))
-        if button.text then
-            if button.text.SetFontObject then
-                button.text:SetFontObject("SorterClassic_FontRegular")
-            end
-            button.text:ClearAllPoints()
-            button.text:SetTextColor(textR, textG, textB, 1)
-            button.text:SetPoint("CENTER", button, "CENTER", 0, 0)
-        end
+        button:UnlockHighlight()
     end
-    button:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
+    button.text:ClearAllPoints()
+    button.text:SetPoint("CENTER", button, "CENTER", isActive and 1 or 0, isActive and -1 or 0)
+    button.text:SetTextColor(1, 0.82, 0, 1)
 end
 
 local function GroupMatchesRoleFilters(group)
     local effectiveRoleFilters = addonTable.RoleFilters
     if addonTable.GetCharacterAutoHideFilledRoles and addonTable.GetCharacterAutoHideFilledRoles() then
-        local partyRoles, _ = GetPartyRoleSupply()
+        local partyRoles, _ = addonTable.GetCurrentPartyRoleCounts()
         local targets = { TANK = 1, HEALER = 1, DAMAGER = 3 }
         local entryInfo = C_LFGList and C_LFGList.GetActiveEntryInfo and C_LFGList.GetActiveEntryInfo()
         local activityID = entryInfo and tonumber(entryInfo.activityID)
@@ -209,45 +172,6 @@ function addonTable.GroupPassesFilters(group)
     end
 
     return true
-end
-
-local function GetPlayerRoleFromUnit(unit)
-    local assignedRole = UnitGroupRolesAssigned(unit)
-    if assignedRole and assignedRole ~= "NONE" then
-        return assignedRole
-    end
-
-    local specIndex = (unit == "player" and GetSpecialization) and GetSpecialization()
-    if unit == "player" and specIndex then
-        local specID = GetSpecializationInfo(specIndex)
-        local role = specID and GetSpecializationRoleByID(specID)
-        if role then
-            return role
-        end
-    end
-
-    return "DAMAGER"
-end
-
-GetPartyRoleSupply = function()
-    local counts = { TANK = 0, HEALER = 0, DAMAGER = 0 }
-    local total = 1
-    local playerRole = GetPlayerRoleFromUnit("player")
-
-    counts[playerRole] = counts[playerRole] + 1
-
-    if IsInGroup() then
-        total = GetNumGroupMembers()
-        for i = 1, total do
-            local unit = IsInRaid() and ("raid" .. i) or ("party" .. i)
-            if UnitExists(unit) and not UnitIsUnit(unit, "player") then
-                local role = GetPlayerRoleFromUnit(unit)
-                counts[role] = (counts[role] or 0) + 1
-            end
-        end
-    end
-
-    return counts, total
 end
 
 function addonTable.GetPartyUtilityCoverage()
@@ -579,7 +503,6 @@ local function ResultMatchesRaidLockout(result, filters, runtime)
     return bossesKilled == (tonumber(myLockout.bossesKilled) or 0)
 end
 
-addonTable.ResultMatchesRaidLockout = ResultMatchesRaidLockout
 
 local function GetBrowserFilledRoleCounts(result)
     if type(result) == "table" and result._oakFilledRoleCounts then
@@ -710,7 +633,7 @@ local function ResultMatchesPartyFit(result, runtime)
     local partyRoles = runtime and runtime.partyRoles
     local partySize = runtime and runtime.partySize
     if not partyRoles or not partySize then
-        partyRoles, partySize = GetPartyRoleSupply()
+        partyRoles, partySize = addonTable.GetCurrentPartyRoleCounts()
     end
 
     local roleCounts, memberTotal = GetBrowserFilledRoleCounts(result)
@@ -823,12 +746,10 @@ function addonTable.ResultPassesBrowserFilters(result, options)
         return false
     end
     if filters.bountifulOnly and result.mode == "delve" then
-        local lookup = addonTable.GetCurrentBountifulDelveLookup and addonTable.GetCurrentBountifulDelveLookup() or nil
-        if type(lookup) == "table" and next(lookup) ~= nil then
-            local delveLabel = result.activityFilterLabel or result.dungeonName or result.activityName
-            if not (addonTable.IsCurrentBountifulDelve and addonTable.IsCurrentBountifulDelve(delveLabel)) then
-                return false
-            end
+        -- Without any known bountiful delve, the map data has not loaded yet.
+        local delveLabel = result.activityFilterLabel or result.dungeonName or result.activityName
+        if addonTable.HasBountifulDelves() and not addonTable.IsCurrentBountifulDelve(delveLabel) then
+            return false
         end
     end
     if not ResultMatchesDifficulty(result, filters.difficulty) then
@@ -890,7 +811,7 @@ function addonTable.ResultHasOpenUtilityPathAfterParty(result, runtime, utilityT
     local partyRoles = runtime and runtime.partyRoles
     local partySize = runtime and runtime.partySize
     if not partyRoles or not partySize then
-        partyRoles, partySize = GetPartyRoleSupply()
+        partyRoles, partySize = addonTable.GetCurrentPartyRoleCounts()
     end
 
     local maxPlayers = tonumber(result.maxPlayers)
@@ -1091,12 +1012,12 @@ function addonTable.BuildBrowserRuntimeFilters()
     end
 
     if filters.partyFit then
-        runtime.partyRoles, runtime.partySize = GetPartyRoleSupply()
+        runtime.partyRoles, runtime.partySize = addonTable.GetCurrentPartyRoleCounts()
     end
 
     if filters.partyFit or filters.lustMatch or filters.needsLust or filters.needsBrez or filters.hasLust or filters.hasBrez then
         if not runtime.partyRoles or not runtime.partySize then
-            runtime.partyRoles, runtime.partySize = GetPartyRoleSupply()
+            runtime.partyRoles, runtime.partySize = addonTable.GetCurrentPartyRoleCounts()
         end
         runtime.partyHasLust, runtime.partyHasBrez = addonTable.GetPartyUtilityCoverage()
     end
@@ -1349,7 +1270,6 @@ SyncBrowserSelectedActivitiesFromNative = function()
         filters.selectedActivities[key] = true
     end
 end
-addonTable.SyncBrowserSelectedActivitiesFromNative = SyncBrowserSelectedActivitiesFromNative
 
 local function SyncBrowserNativeActivities(forceClear)
     if not (C_LFGList and C_LFGList.SaveAdvancedFilter) then return end
@@ -1449,99 +1369,23 @@ local function ApplySharedRegionToggleVisual(box, label, isActive)
     addonTable.ApplyToggleVisual(box, label, isActive)
 end
 
-local function SyncSharedRegionToggleBoxes()
-    local isActive = OakLFGSorterDB and OakLFGSorterDB.showRegions == true
-    ApplySharedRegionToggleVisual(applicantRegionToggleBox, applicantRegionToggleLabel, isActive)
-    ApplySharedRegionToggleVisual(browserRegionToggleBox, browserRegionToggleLabel, isActive)
-    if addonTable.RefreshOptionsPanel then
-        addonTable.RefreshOptionsPanel()
-    end
-    if addonTable.SyncSearchRegionToggle then
-        addonTable.SyncSearchRegionToggle()
-    end
-    if addonTable.RefreshSearchOptionsPanel then
-        addonTable.RefreshSearchOptionsPanel()
-    end
-    if addonTable.UpdateBrowserFilterPanel then
-        addonTable.UpdateBrowserFilterPanel()
+local function SyncRegionFilterBoxes()
+    for _, regionCode in ipairs(addonTable.GetVisibleRegionFilterOrder()) do
+        local isActive = addonTable.IsRegionEnabled(regionCode)
+        ApplySharedRegionToggleVisual(regionFilterButtons[regionCode], regionFilterLabels[regionCode], isActive)
+        ApplySharedRegionToggleVisual(applicantRegionFilterButtons[regionCode], applicantRegionFilterLabels[regionCode], isActive)
     end
 end
 
-addonTable.SyncSharedRegionToggles = SyncSharedRegionToggleBoxes
-
-local function ShowRegionToggleTooltip(owner)
-    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Regions"], 1, 1, 1)
-    GameTooltip:AddLine(L["Show visible region tags in Oak rows and region details in tooltips. Region is derived from the leader realm, similar to Premade Regions."], 1, 1, 1, true)
-    GameTooltip:Show()
-end
-
-function addonTable.ShowRegionFlagsToggleTooltip(owner)
-    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Region Flags"], 1, 1, 1)
-    if addonTable.CanShowRegionFlags and addonTable.CanShowRegionFlags() then
-        GameTooltip:AddLine(L["Show country-style flags instead of Oak's region tags. This uses realm lookup data provided by GroupfinderFlags when that addon is installed and enabled."], 1, 1, 1, true)
-    else
-        GameTooltip:AddLine(L["Requires the GroupfinderFlags addon to be installed and enabled. Oak will continue showing region tags without it."], 1, 1, 1, true)
-    end
-    GameTooltip:Show()
-end
-
-local function ShowLowLatencyToggleTooltip(owner)
-    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Region Filters"], 1, 1, 1)
-    GameTooltip:AddLine(L["Choose exactly which regions Oak should show in both the listing browser and the find browser."], 1, 1, 1, true)
-    GameTooltip:Show()
-end
-
-function addonTable.SetShowRegions(enabled)
-    OakLFGSorterDB.showRegions = enabled == true
-    SyncSharedRegionToggleBoxes()
-    if addonTable.OAK_SEARCH and addonTable.OAK_SEARCH.UpdateDisplay then
-        addonTable.OAK_SEARCH:UpdateDisplay()
-    end
-    if addonTable.UpdateDisplay then
-        addonTable.UpdateDisplay()
-    end
-end
-
-local function ToggleSharedRegionSetting()
-    addonTable.SetShowRegions(not (OakLFGSorterDB and OakLFGSorterDB.showRegions == true))
-end
-
-local function SyncSharedLowLatencySetting()
-    for _, regionCode in ipairs(addonTable.GetVisibleRegionFilterOrder and addonTable.GetVisibleRegionFilterOrder()
-        or addonTable.GetRegionFilterOrder and addonTable.GetRegionFilterOrder()
-        or {}) do
-        ApplySharedRegionToggleVisual(regionFilterButtons[regionCode], regionFilterLabels[regionCode], addonTable.IsRegionEnabled and addonTable.IsRegionEnabled(regionCode))
-        ApplySharedRegionToggleVisual(applicantRegionFilterButtons[regionCode], applicantRegionFilterLabels[regionCode], addonTable.IsRegionEnabled and addonTable.IsRegionEnabled(regionCode))
-    end
-    if addonTable.RefreshOptionsPanel then
-        addonTable.RefreshOptionsPanel()
-    end
-    if addonTable.RefreshSearchOptionsPanel then
-        addonTable.RefreshSearchOptionsPanel()
-    end
-    if addonTable.OAK_SEARCH and addonTable.OAK_SEARCH.UpdateDisplay then
-        addonTable.OAK_SEARCH:UpdateDisplay()
-    end
-    if addonTable.UpdateDisplay then
-        addonTable.UpdateDisplay()
-    end
-end
-
-addonTable.SyncSharedLowLatencyToggles = SyncSharedLowLatencySetting
+addonTable.SyncRegionFilterBoxes = SyncRegionFilterBoxes
 
 local function ToggleSharedRegionFilter(regionCode)
-    if not (addonTable.SetRegionEnabled and addonTable.IsRegionEnabled) then
-        return
-    end
-
     addonTable.SetRegionEnabled(regionCode, not addonTable.IsRegionEnabled(regionCode))
-    SyncSharedLowLatencySetting()
+    SyncRegionFilterBoxes()
+    addonTable.UpdateDisplay()
 end
 
-local headerControlsParent = addonTable.ControlsRow or addonTable.TitleHeader
+local headerControlsParent = addonTable.ControlsRow
 
 local toggleFiltersBtn = addonTable.CreateFlatButton(headerControlsParent, L["Filters"], 60)
 toggleFiltersBtn:SetPoint("LEFT", headerControlsParent, "LEFT", 118, 0)
@@ -1557,6 +1401,23 @@ toggleFiltersBtn:SetScript("OnLeave", function(self)
     self:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
     GameTooltip:Hide()
 end)
+
+-- Attached to the Filters button while any filter is on.
+local resetFiltersBtn = addonTable.CreateFlatButton(headerControlsParent, "", 22)
+resetFiltersBtn:SetPoint("LEFT", toggleFiltersBtn, "RIGHT", -1, 0)
+resetFiltersBtn:Hide()
+do
+    local icon = resetFiltersBtn:CreateTexture(nil, "OVERLAY")
+    icon:SetSize(12, 12)
+    icon:SetPoint("CENTER")
+    addonTable.SetIcon(icon, "close")
+end
+resetFiltersBtn:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(L["Reset Filters"], 1, 1, 1)
+    GameTooltip:Show()
+end)
+resetFiltersBtn:HookScript("OnLeave", GameTooltip_Hide)
 
 local refreshBtn = addonTable.CreateFlatButton(headerControlsParent, L["Refresh"], 60)
 refreshBtn:SetPoint("LEFT", toggleFiltersBtn, "RIGHT", 5, 0)
@@ -1595,13 +1456,104 @@ editListingBtn:SetScript("OnEnter", function(self)
     self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText(L["Edit Listing"], 1, 1, 1)
-    GameTooltip:AddLine(L["Open Blizzard's edit listing screen for your active group."], 1, 1, 1, true)
+    GameTooltip:AddLine(L["Edit your listing without leaving Oak."], 1, 1, 1, true)
     GameTooltip:Show()
 end)
 editListingBtn:SetScript("OnLeave", function(self)
     self:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
     GameTooltip:Hide()
 end)
+
+local function IsAnyOff(states, order)
+    for _, key in ipairs(order) do
+        if states[key] == false then
+            return true
+        end
+    end
+    return false
+end
+
+-- Every ticked box, picked option and filled field counts as one filter. The lists that start
+-- fully ticked (regions, classes, roles) count as one each.
+local function CountFilters(runtime)
+    local count = 0
+    local function Add(isActive)
+        count = count + (isActive and 1 or 0)
+    end
+    local function AddPicked(value)
+        if type(value) == "table" then
+            for _, isPicked in pairs(value) do
+                Add(isPicked)
+            end
+        else
+            Add(value and value ~= "ANY")
+        end
+    end
+
+    Add(IsAnyOff(addonTable.GetCharacterRegionFilters(), addonTable.GetVisibleRegionFilterOrder()))
+    if not runtime then
+        Add(IsAnyOff(addonTable.ClassFilters, addonTable.ValidClasses))
+        Add(IsAnyOff(addonTable.RoleFilters, { "TANK", "HEALER", "DAMAGER" }))
+        return count
+    end
+
+    local filters, mode = runtime.filters, GetBrowserMode()
+    AddPicked(filters.playstyle)
+    Add((runtime.minRating or 0) > 0)
+    Add(filters.hideVoice)
+    if BrowserModeUsesActivityFilter(mode) then
+        AddPicked(filters.selectedActivities)
+    end
+    if BrowserModeUsesDifficulty(mode) then
+        AddPicked(filters.difficulty)
+    end
+    if BrowserModeUsesKeyRange(mode) then
+        Add(tonumber(filters.keyMin))
+        Add(tonumber(filters.keyMax))
+    end
+    if BrowserModeUsesGroupUtilityFilters(mode) then
+        for _, key in ipairs({ "partyFit", "lustMatch", "needsBrez" }) do
+            Add(filters[key])
+        end
+    end
+    if BrowserModeUsesDungeonRoleFilters(mode) then
+        for _, key in ipairs({ "needsTank", "hasTank", "needsHealer", "hasHealer", "needsDPS", "needsMyClass", "hasBrez" }) do
+            Add(filters[key])
+        end
+    end
+    if mode == "delve" then
+        Add(filters.bountifulOnly)
+    elseif mode == "raid" or mode == "legacy_raid" then
+        Add(filters.matchMyRaidLockout)
+        for _, key in ipairs({ "raidBossKills", "raidTanks", "raidHealers", "raidDps" }) do
+            Add(filters[key] ~= "")
+        end
+    end
+
+    local searchBox = LFGListFrame and LFGListFrame.SearchPanel and LFGListFrame.SearchPanel.SearchBox
+    local searchText = searchBox and searchBox:GetText()
+    Add(searchText and addonTable.CanAccessValue(searchText) and searchText ~= "")
+    return count
+end
+
+-- runtime: the browser's filters for this refresh, or nil for the applicant list.
+function addonTable.UpdateFilterButton(runtime)
+    local count = CountFilters(runtime)
+    local isActive = count > 0
+    if addonTable.IsModernTheme() then
+        addonTable.SetModernButtonActive(toggleFiltersBtn, isActive)
+    elseif isActive then
+        toggleFiltersBtn:LockHighlight()
+    else
+        toggleFiltersBtn:UnlockHighlight()
+    end
+    if toggleFiltersBtn.filterCount ~= count then
+        toggleFiltersBtn.filterCount = count
+        toggleFiltersBtn:SetLabel(isActive and ("%s (%d)"):format(L["Filters"], count) or L["Filters"])
+        resetFiltersBtn:SetShown(isActive)
+        addonTable.UpdateTopBarLayout()
+    end
+end
 
 local function ResetNativeBrowserAdvancedFilters()
     if not (C_LFGList and C_LFGList.SaveAdvancedFilter) then
@@ -1661,7 +1613,7 @@ local function ResetOakBrowserCategoryFilters()
         browserMinRatingBox:SetText("")
     end
     for _, key in ipairs({"raidBossKills", "raidTanks", "raidHealers", "raidDps"}) do
-        if raidRangeRows and raidRangeRows[key] and raidRangeRows[key].box then
+        if raidRangeRows[key] then
             raidRangeRows[key].box:SetText("")
         end
     end
@@ -1686,32 +1638,8 @@ ResetSharedRegionFilters = function()
     regionFilters.BR = nil
 end
 
-function addonTable.ToggleSharedRegionFlagsSetting()
-    addonTable.SetShowRegionFlags(not (OakLFGSorterDB and OakLFGSorterDB.showRegionFlags == true))
-end
-
-function addonTable.SetShowRegionFlags(enabled)
-    OakLFGSorterDB.showRegionFlags = enabled == true
-        and addonTable.CanShowRegionFlags
-        and addonTable.CanShowRegionFlags()
-        or false
-
-    if addonTable.RefreshOptionsPanel then
-        addonTable.RefreshOptionsPanel()
-    end
-    if addonTable.RefreshSearchOptionsPanel then
-        addonTable.RefreshSearchOptionsPanel()
-    end
-    if addonTable.OAK_SEARCH and addonTable.OAK_SEARCH.UpdateDisplay then
-        addonTable.OAK_SEARCH:UpdateDisplay()
-    end
-    if addonTable.UpdateDisplay then
-        addonTable.UpdateDisplay()
-    end
-end
-
 categoryDropdownButton, categoryDropdownList = addonTable.CreateSimpleDropdown(
-    addonTable.ControlsRow or addonTable.TitleHeader,
+    addonTable.ControlsRow,
     120,
     function()
         return addonTable.GetBrowserCategoryLabel and addonTable.GetBrowserCategoryLabel() or "Dungeons"
@@ -1729,9 +1657,6 @@ categoryDropdownButton, categoryDropdownList = addonTable.CreateSimpleDropdown(
             end
             addonTable.SetBrowserCategory(id)
             if addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() == "browser" then
-                if addonTable.RefreshSearchOptionsPanel then
-                    addonTable.RefreshSearchOptionsPanel()
-                end
                 if addonTable.UpdateBrowserFilterPanel then
                     addonTable.UpdateBrowserFilterPanel()
                 end
@@ -1801,9 +1726,7 @@ function addonTable.UpdateTopBarActions()
 
         editListingBtn:SetLabel(L["Edit"])
         editListingBtn:SetScript("OnClick", function()
-            if addonTable.OpenCurrentListingForEdit then
-                addonTable.OpenCurrentListingForEdit()
-            end
+            addonTable.EditCurrentListing()
         end)
 
         delistBtn:SetLabel(L["Delist"])
@@ -1818,86 +1741,67 @@ function addonTable.UpdateTopBarActions()
     end
 end
 
+if addonTable.IsModernTheme() then
+    addonTable.SetButtonIcon(refreshBtn, "refresh")
+    addonTable.SetButtonIcon(toggleFiltersBtn, "filter")
+
+    local listButton = addonTable.CreateFlatButton(headerControlsParent, START_A_GROUP, 110)
+    addonTable.TopBarListButton = listButton
+    addonTable.HelpTargets.startGroup = listButton
+    addonTable.SetButtonPrimary(listButton)
+    addonTable.SetButtonIcon(listButton, "plus")
+    listButton:SetAutoWidth(90, 170, 20)
+    listButton:SetPoint("RIGHT", headerControlsParent, "RIGHT", 0, 0)
+    listButton:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(START_A_GROUP, 1, 1, 1)
+        GameTooltip:AddLine(L["List your group in any category without leaving Oak."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    listButton:HookScript("OnLeave", GameTooltip_Hide)
+    listButton:SetScript("OnClick", function()
+        addonTable.ToggleListingPanel()
+    end)
+end
+
+local helpTargets = addonTable.HelpTargets
+helpTargets.category, helpTargets.refresh, helpTargets.filters = categoryDropdownButton, refreshBtn, toggleFiltersBtn
+
+-- Widths when the Notes column is hidden and the classic window is narrow.
+local COMPACT_WIDTHS = {
+    [toggleFiltersBtn] = 54, [refreshBtn] = 58, [delistBtn] = 54, [editListingBtn] = 48, [categoryDropdownButton] = 92,
+}
+
 function addonTable.UpdateTopBarLayout()
-    local hideNotes = OakLFGSorterDB and OakLFGSorterDB.hideNotes
-    local title = addonTable.OAK_LFG and addonTable.OAK_LFG.title
-    local closeBtn = addonTable.CloseButton
+    local isModern = addonTable.IsModernTheme()
+    local isBrowser = addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() == "browser"
+    local isCompact = OakLFGSorterDB.hideNotes and not isModern
 
-    if not (title and closeBtn) then
-        return
-    end
-
-    if addonTable.VersionText then
-        addonTable.VersionText:Hide()
-    end
-
-    toggleFiltersBtn:ClearAllPoints()
-    refreshBtn:ClearAllPoints()
-    delistBtn:ClearAllPoints()
-    editListingBtn:ClearAllPoints()
-    if categoryDropdownButton then
-        categoryDropdownButton:ClearAllPoints()
-    end
-
-    local controlsRow = addonTable.ControlsRow or addonTable.TitleHeader
-
-    if hideNotes then
-        title:SetText(addonTable.CompactTitleText or "Finder")
-
-        toggleFiltersBtn:SetWidth(54)
-        refreshBtn:SetWidth(58)
-        delistBtn:SetWidth(54)
-        editListingBtn:SetWidth(48)
-        if categoryDropdownButton then
-            categoryDropdownButton:SetWidth(92)
-        end
-
-        if addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() ~= "browser" then
-            editListingBtn:SetPoint("LEFT", controlsRow, "LEFT", 118, 0)
-            delistBtn:SetPoint("LEFT", editListingBtn, "RIGHT", 4, 0)
-            refreshBtn:SetPoint("LEFT", delistBtn, "RIGHT", 4, 0)
-            toggleFiltersBtn:SetPoint("LEFT", refreshBtn, "RIGHT", 4, 0)
-        elseif categoryDropdownButton then
-            categoryDropdownButton:SetPoint("LEFT", controlsRow, "LEFT", 118, 0)
-            refreshBtn:SetPoint("LEFT", categoryDropdownButton, "RIGHT", 4, 0)
-            toggleFiltersBtn:SetPoint("LEFT", refreshBtn, "RIGHT", 4, 0)
-            categoryDropdownButton:Show()
-        end
-    else
-        title:SetText(addonTable.FullTitleText or "Group Finder")
-
-        if toggleFiltersBtn.RefreshAutoWidth then toggleFiltersBtn:RefreshAutoWidth() else toggleFiltersBtn:SetWidth(60) end
-        if refreshBtn.RefreshAutoWidth then refreshBtn:RefreshAutoWidth() else refreshBtn:SetWidth(60) end
-        if delistBtn.RefreshAutoWidth then delistBtn:RefreshAutoWidth() else delistBtn:SetWidth(60) end
-        if editListingBtn.RefreshAutoWidth then editListingBtn:RefreshAutoWidth() else editListingBtn:SetWidth(50) end
-        if categoryDropdownButton then
-            if categoryDropdownButton.RefreshAutoWidth then
-                categoryDropdownButton:RefreshAutoWidth()
-            else
-                categoryDropdownButton:SetWidth(120)
-            end
-        end
-
-        if addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() ~= "browser" then
-            editListingBtn:SetPoint("LEFT", controlsRow, "LEFT", 118, 0)
-            delistBtn:SetPoint("LEFT", editListingBtn, "RIGHT", 5, 0)
-            refreshBtn:SetPoint("LEFT", delistBtn, "RIGHT", 5, 0)
-            toggleFiltersBtn:SetPoint("LEFT", refreshBtn, "RIGHT", 5, 0)
-        elseif categoryDropdownButton then
-            categoryDropdownButton:SetPoint("LEFT", controlsRow, "LEFT", 118, 0)
-            refreshBtn:SetPoint("LEFT", categoryDropdownButton, "RIGHT", 5, 0)
-            toggleFiltersBtn:SetPoint("LEFT", refreshBtn, "RIGHT", 5, 0)
-            categoryDropdownButton:Show()
+    for button, width in pairs(COMPACT_WIDTHS) do
+        button:ClearAllPoints()
+        if isCompact and not (button == toggleFiltersBtn and resetFiltersBtn:IsShown()) then
+            button:SetWidth(width)
+        else
+            button:RefreshAutoWidth()
         end
     end
 
-    if categoryDropdownButton and categoryDropdownButton.RefreshSelection then
-        categoryDropdownButton:RefreshSelection()
+    local buttons = isBrowser and { categoryDropdownButton, refreshBtn, toggleFiltersBtn }
+        or { editListingBtn, delistBtn, refreshBtn, toggleFiltersBtn }
+    local gap = isModern and 6 or isCompact and 4 or 5
+    for index, button in ipairs(buttons) do
+        if index == 1 then
+            button:SetPoint("LEFT", headerControlsParent, "LEFT", isModern and 0 or 118, 0)
+        else
+            button:SetPoint("LEFT", buttons[index - 1], "RIGHT", gap, 0)
+        end
     end
 
-    if addonTable.UpdateTopBarActions then
-        addonTable.UpdateTopBarActions()
+    if addonTable.TopBarListButton then
+        addonTable.TopBarListButton:SetShown(isBrowser)
     end
+    categoryDropdownButton:RefreshSelection()
+    addonTable.UpdateTopBarActions()
 end
 
 local function ApplyFlyoutPanelChrome(panel, titleFontString)
@@ -1908,6 +1812,7 @@ end
 
 local filterPanel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
 addonTable.FilterPanel = filterPanel
+addonTable.RegisterSidePanel(filterPanel)
 filterPanel:SetSize(210, 560)
 filterPanel:SetPoint("TOPLEFT", OAK_LFG, "TOPRIGHT", -8, 0)
 filterPanel:Hide()
@@ -1927,27 +1832,11 @@ filterPanel:HookScript("OnShow", function()
     if SyncApplicantFilterPanelControls then
         SyncApplicantFilterPanelControls()
     end
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end)
-filterPanel:HookScript("OnHide", function()
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
 end)
 
 addonTable.FilterTitle = filterPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontLarge")
 addonTable.FilterTitle:SetPoint("TOP", filterPanel, "TOP", 0, -20)
 addonTable.FilterTitle:SetText(L["Filters"])
-do
-    local accent = addonTable.GetThemeAccentColor and addonTable.GetThemeAccentColor(addonTable.GetThemePreset and addonTable.GetThemePreset() or nil) or addonTable.ClassColor
-    addonTable.FilterTitle:SetTextColor(accent.r, accent.g, accent.b)
-end
 ApplyFlyoutPanelChrome(filterPanel, addonTable.FilterTitle)
 
 local yOffset = -45
@@ -2030,7 +1919,6 @@ btnCloth:SetPoint("LEFT", btnLeather, "RIGHT", 10, 0)
 btnCloth:SetScript("OnClick", function() ApplyQuickFilter(classData.cloth) end)
 yOffset = yOffset - 20
 
-addonTable.UpdateQuickFilterButtons = UpdateQuickFilterButtons
 UpdateQuickFilterButtons()
 
 addonTable.FilterClassDivider = filterPanel:CreateTexture(nil, "ARTWORK")
@@ -2245,6 +2133,7 @@ end)
 
 local browserFilterPanel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
 addonTable.BrowserFilterPanel = browserFilterPanel
+addonTable.RegisterSidePanel(browserFilterPanel)
 browserFilterPanel:SetSize(210, 520)
 browserFilterPanel:SetPoint("TOPLEFT", OAK_LFG, "TOPRIGHT", -8, 0)
 browserFilterPanel:Hide()
@@ -2267,27 +2156,11 @@ browserFilterPanel:HookScript("OnShow", function()
     if addonTable.UpdateBrowserFilterPanel then
         addonTable.UpdateBrowserFilterPanel()
     end
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end)
-browserFilterPanel:HookScript("OnHide", function()
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
 end)
 
 addonTable.BrowserFilterTitle = browserFilterPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontLarge")
 addonTable.BrowserFilterTitle:SetPoint("TOP", browserFilterPanel, "TOP", 0, -20)
 addonTable.BrowserFilterTitle:SetText(L["Search Filters"])
-do
-    local accent = addonTable.GetThemeAccentColor and addonTable.GetThemeAccentColor(addonTable.GetThemePreset and addonTable.GetThemePreset() or nil) or addonTable.ClassColor
-    addonTable.BrowserFilterTitle:SetTextColor(accent.r, accent.g, accent.b)
-end
 ApplyFlyoutPanelChrome(browserFilterPanel, addonTable.BrowserFilterTitle)
 
 local browserContent = CreateFrame("Frame", nil, browserFilterPanel)
@@ -2451,6 +2324,9 @@ local function CreateBrowserDropdown(parent, width, getOptions, filterKey, anyLa
     button:SetWidth(width)
     button:SetFrameLevel((parent:GetFrameLevel() or 1) + 2)
     table.insert(activeBrowserDropdowns, button)
+    if addonTable.IsModernTheme() then
+        addonTable.ApplyModernDropdown(button)
+    end
 
     local function IsMultiSelectEnabled()
         return filterKey == "difficulty" or filterKey == "playstyle"
@@ -2724,7 +2600,6 @@ local difficultyDropdown = CreateBrowserDropdown(browserContent, 188, GetBrowser
 local raidBossesDropdown = CreateBrowserDropdown(browserContent, 188, GetRaidBossOptions, "raidBossesMin", L["Any Boss Kills"])
 
 -- Raid range filter rows (Boss Kills, Tanks, Healers, DPS)
-local raidRangeRows = {}
 local function CreateRaidRangeRow(filterKey, labelText)
     local label = browserContent:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
     label:SetText(labelText)
@@ -3151,20 +3026,6 @@ local function RestoreBrowserNativeSearchBox()
     browserNativeSearchOriginalState = nil
 end
 
-local function BrowserKnowsSpell(spellID)
-    local numericSpellID = tonumber(spellID)
-    if not numericSpellID then
-        return false
-    end
-    if IsSpellKnownOrOverridesKnown then
-        return IsSpellKnownOrOverridesKnown(numericSpellID)
-    end
-    if IsPlayerSpell and IsPlayerSpell(numericSpellID) then
-        return true
-    end
-    return IsSpellKnown and IsSpellKnown(numericSpellID) or false
-end
-
 local function IsRestrictedCombatInInstance()
     return addonTable.IsRestrictedCombatInInstance and addonTable.IsRestrictedCombatInInstance()
 end
@@ -3245,55 +3106,42 @@ browserInRefreshBtn:SetScript("OnClick", ApplyBrowserQueryAndRefresh)
 
 local browserResetBtn = addonTable.CreateFlatButton(browserContent, L["Reset"], BFP_BTN_W)
 browserResetBtn:SetAutoWidth(BFP_BTN_W, 130, 22)
-browserResetBtn:SetScript("OnClick", function()
-    -- Reset client-side only filter state
+
+-- Clears everything that narrows the browser list and searches again. Call it from a click.
+local function ResetBrowserFilters()
+    ResetOakBrowserCategoryFilters()
     local filters = BrowserFilterState()
-    filters.difficulty = "ANY"
-    filters.playstyle  = "ANY"
-    filters.keyMin = ""; filters.keyMax = ""
-    filters.needsTank = false; filters.hasTank = false
-    filters.needsHealer = false; filters.hasHealer = false
-    filters.needsDPS = false; filters.needsMyClass = false
-    filters.partyFit = false; filters.lustMatch = false; filters.needsLust = false
-    filters.needsBrez = false; filters.hasLust = false
-    filters.hasBrez = false
-    filters.hideVoice = false
-    filters.raidBossesMin = "ANY"; filters.matchMyRaidLockout = false; filters.bountifulOnly = false
-    filters.raidBossKills = ""; filters.raidTanks = ""
-    filters.raidHealers = ""; filters.raidDps = ""
-    filters.selectedActivities = {}
-    local hiddenDeclined = addonTable.GetHiddenDeclinedGroups and addonTable.GetHiddenDeclinedGroups() or nil
-    if type(hiddenDeclined) == "table" then
-        wipe(hiddenDeclined)
+    for _, key in ipairs({ "needsTank", "hasTank", "needsHealer", "hasHealer", "needsDPS", "needsMyClass", "hasLust", "hasBrez", "hideVoice", "bountifulOnly" }) do
+        filters[key] = false
+    end
+    wipe(addonTable.GetHiddenDeclinedGroups())
+    ResetNativeBrowserAdvancedFilters()
+    -- The game clears its own search box. Calling SetText on it from here would cause taint.
+    C_LFGList.ClearSearchTextFields()
+    RefreshBrowserFilters()
+    addonTable.UpdateBrowserFilterPanel()
+    addonTable.RunBrowserSearch()
+end
+browserResetBtn:SetScript("OnClick", ResetBrowserFilters)
+
+local function ResetApplicantFilters()
+    for _, class in ipairs(addonTable.ValidClasses) do
+        addonTable.ClassFilters[class] = true
+    end
+    for role in pairs(addonTable.RoleFilters) do
+        addonTable.RoleFilters[role] = true
     end
     ResetSharedRegionFilters()
-    -- Clear raid range input boxes
-    for _, key in ipairs({"raidBossKills", "raidTanks", "raidHealers", "raidDps"}) do
-        if raidRangeRows[key] then raidRangeRows[key].box:SetText("") end
-    end
-    -- Wipe ALL Blizzard native advanced filter fields (role, rating, activities)
-    if C_LFGList and C_LFGList.SaveAdvancedFilter then
-        local ok, adv = pcall(C_LFGList.GetAdvancedFilter)
-        if not ok or type(adv) ~= "table" then adv = {} end
-        adv.needsTank = nil; adv.needsHealer = nil; adv.needsDamage = nil
-        adv.needsMyClass = nil; adv.hasTank = nil; adv.hasHealer = nil
-        adv.minimumRating = nil; adv.maximumRating = nil; adv.activities = {}
-        adv.difficultyNormal = nil; adv.difficultyHeroic = nil
-        adv.difficultyMythic = nil; adv.difficultyMythicPlus = nil
-        pcall(C_LFGList.SaveAdvancedFilter, adv)
-    end
-    -- NOTE: We deliberately do NOT clear the native SearchBox text here.
-    -- The native SearchBox is owned by Blizzard; calling SetText on it causes taint.
-    -- The user can clear it themselves, or it will be reset on the next search context change.
-    RefreshBrowserFilters()
-    if addonTable.RefreshSearchOptionsPanel then
-        addonTable.RefreshSearchOptionsPanel()
-    end
-    if addonTable.UpdateBrowserFilterPanel then
-        addonTable.UpdateBrowserFilterPanel()
-    end
-    if addonTable.RunBrowserSearch then
-        addonTable.RunBrowserSearch()
+    SyncApplicantFilterPanelControls()
+    RefreshFilters()
+end
+
+resetFiltersBtn:SetScript("OnClick", function()
+    GameTooltip:Hide()
+    if addonTable.GetCurrentViewMode() == "browser" then
+        ResetBrowserFilters()
+    else
+        ResetApplicantFilters()
     end
 end)
 
@@ -3594,7 +3442,7 @@ local function UpdateBrowserActivityButtons(startY)
                         if addonTable.AddRestrictedCombatTooltipLine then
                             addonTable.AddRestrictedCombatTooltipLine(GameTooltip, "Dungeon teleports")
                         end
-                    elseif spellID and BrowserKnowsSpell(spellID) then
+                    elseif spellID and addonTable.IsTeleportKnown(spellID) then
                         GameTooltip:AddLine(L["Click to teleport"], 0.5, 1, 0.5)
                     elseif spellID then
                         GameTooltip:AddLine(L["Teleport spell detected; click to try"], 1, 0.82, 0.30)
@@ -3702,9 +3550,6 @@ function addonTable.UpdateBrowserFilterPanel()
     local usesDungeonRoleFilters = BrowserModeUsesDungeonRoleFilters(mode)
     local accent = addonTable.GetThemeAccentColor and addonTable.GetThemeAccentColor(addonTable.GetThemePreset and addonTable.GetThemePreset() or nil) or addonTable.ClassColor
 
-    if addonTable.BrowserFilterTitle then
-        addonTable.BrowserFilterTitle:SetTextColor(accent.r, accent.g, accent.b)
-    end
     browserMinRatingLabel:SetTextColor(accent.r, accent.g, accent.b)
     for _, key in ipairs({"raidBossKills", "raidTanks", "raidHealers", "raidDps"}) do
         local row = raidRangeRows[key]
@@ -4373,595 +4218,6 @@ end
 -- A direct OnEvent hook here would fire before FetchSearchResultData runs
 -- and would see stale mode/results.
 
-function addonTable.BuildSidePanels()
--- Supporters Flyout Panel
-local supportersPanel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
-addonTable.SupportersPanel = supportersPanel
-supportersPanel:SetSize(360, 390) 
-supportersPanel:SetPoint("TOPLEFT", OAK_LFG, "TOPRIGHT", -8, 0)
-supportersPanel:Hide()
-supportersPanel:SetFrameLevel(OAK_LFG:GetFrameLevel() - 1) 
-supportersPanel:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    edgeSize = 24,
-    insets = { left = 8, right = 8, top = 8, bottom = 8 }
-})
-supportersPanel:SetBackdropColor(0.90, 0.90, 0.90, 1)
-supportersPanel:SetBackdropBorderColor(1, 1, 1, 1)
-supportersPanel:HookScript("OnShow", function()
-    if addonTable.UpdateAuxPanelAnchors then
-        addonTable.UpdateAuxPanelAnchors()
-    end
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end)
-supportersPanel:HookScript("OnHide", function()
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end)
-
-local optionsPanel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
-addonTable.OptionsPanel = optionsPanel
-optionsPanel:SetSize(205, 640)
-optionsPanel:SetPoint("TOPLEFT", OAK_LFG, "TOPRIGHT", -8, 0)
-optionsPanel:Hide()
-optionsPanel:SetFrameLevel(OAK_LFG:GetFrameLevel() - 1)
-optionsPanel:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-    edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
-    edgeSize = 24,
-    insets = { left = 8, right = 8, top = 8, bottom = 8 }
-})
-optionsPanel:SetBackdropColor(0.90, 0.90, 0.90, 1)
-optionsPanel:SetBackdropBorderColor(1, 1, 1, 1)
-optionsPanel:HookScript("OnShow", function()
-    if addonTable.UpdateAuxPanelAnchors then
-        addonTable.UpdateAuxPanelAnchors()
-    end
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end)
-optionsPanel:HookScript("OnHide", function()
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    elseif addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end)
-
-local optionsTitle = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontLarge")
-optionsTitle:SetPoint("TOP", optionsPanel, "TOP", 0, -20)
-optionsTitle:SetText(L["Options"])
-optionsTitle:SetTextColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b)
-ApplyFlyoutPanelChrome(optionsPanel, optionsTitle)
-
-local optionsRegionBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
-optionsRegionBox:SetSize(16, 16)
-optionsRegionBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-optionsRegionBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -42)
-local optionsRegionLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsRegionLabel:SetPoint("LEFT", optionsRegionBox, "RIGHT", 8, 0)
-optionsRegionLabel:SetText(L["Show Regions"])
-optionsRegionBox:SetScript("OnClick", ToggleSharedRegionSetting)
-optionsRegionBox:SetScript("OnEnter", function(self)
-    ApplySharedRegionToggleVisual(self, optionsRegionLabel, OakLFGSorterDB.showRegions == true)
-    ShowRegionToggleTooltip(self)
-end)
-optionsRegionBox:SetScript("OnLeave", function()
-    ApplySharedRegionToggleVisual(optionsRegionBox, optionsRegionLabel, OakLFGSorterDB.showRegions == true)
-    GameTooltip:Hide()
-end)
-
-addonTable.OptionsRegionFlagsBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
-addonTable.OptionsRegionFlagsBox:SetSize(16, 16)
-addonTable.OptionsRegionFlagsBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-addonTable.OptionsRegionFlagsBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 33, -64)
-addonTable.OptionsRegionFlagsLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-addonTable.OptionsRegionFlagsLabel:SetPoint("LEFT", addonTable.OptionsRegionFlagsBox, "RIGHT", 8, 0)
-addonTable.OptionsRegionFlagsLabel:SetText(L["Show Flags Instead of Tags"])
-addonTable.OptionsRegionFlagsBox:Hide()
-addonTable.OptionsRegionFlagsLabel:Hide()
-
-local optionsSpecBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
-optionsSpecBox:SetSize(16, 16)
-optionsSpecBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-optionsSpecBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -86)
-local optionsSpecLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsSpecLabel:SetPoint("LEFT", optionsSpecBox, "RIGHT", 8, 0)
-optionsSpecLabel:SetText(L["Show Spec Icons"])
-
-local optionsMinimapBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
-optionsMinimapBox:SetSize(16, 16)
-optionsMinimapBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-optionsMinimapBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -108)
-local optionsMinimapLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsMinimapLabel:SetPoint("LEFT", optionsMinimapBox, "RIGHT", 8, 0)
-optionsMinimapLabel:SetText(L["Show Minimap Button"])
-
-local optionsPartyKeysBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
-optionsPartyKeysBox:SetSize(16, 16)
-optionsPartyKeysBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-optionsPartyKeysBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -130)
-local optionsPartyKeysLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsPartyKeysLabel:SetPoint("LEFT", optionsPartyKeysBox, "RIGHT", 8, 0)
-optionsPartyKeysLabel:SetText(L["Show Party Keys"])
-
-local optionsBrowserTooltipBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
-optionsBrowserTooltipBox:SetSize(16, 16)
-optionsBrowserTooltipBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-optionsBrowserTooltipBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -152)
-local optionsBrowserTooltipLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsBrowserTooltipLabel:SetPoint("LEFT", optionsBrowserTooltipBox, "RIGHT", 8, 0)
-optionsBrowserTooltipLabel:SetText(L["Tooltip on Cursor"])
-
-local optionsKeepGoneBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
-optionsKeepGoneBox:SetSize(16, 16)
-optionsKeepGoneBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-optionsKeepGoneBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -174)
-local optionsKeepGoneLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsKeepGoneLabel:SetPoint("LEFT", optionsKeepGoneBox, "RIGHT", 8, 0)
-optionsKeepGoneLabel:SetText(L["Keep Delisted/Cancelled/Filtered"])
-
-local optionsMythicSideLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsMythicSideLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -198)
-optionsMythicSideLabel:SetText(L["M+ Panel Side"])
-local optionsMythicSideButton, optionsMythicSideList = addonTable.CreateSimpleDropdown(
-    optionsPanel,
-    170,
-    function()
-        return OakLFGSorterDB.mythicPlusPanelSide == "LEFT" and L["Left of Oak"] or L["Right of Oak"]
-    end,
-    function()
-        return {
-            { id = "RIGHT", label = L["Right of Oak"] },
-            { id = "LEFT", label = L["Left of Oak"] },
-        }
-    end,
-    function(id)
-        addonTable.SetMythicPlusPanelSide(id)
-    end
-)
-optionsMythicSideButton:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -216)
-
-local optionsKeepMythicBox = CreateFrame("Button", nil, optionsPanel, "BackdropTemplate")
-optionsKeepMythicBox:SetSize(16, 16)
-optionsKeepMythicBox:SetBackdrop({bgFile = addonTable.FLAT_TEX, edgeFile = addonTable.FLAT_TEX, edgeSize = 1})
-optionsKeepMythicBox:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -244)
-local optionsKeepMythicLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsKeepMythicLabel:SetPoint("LEFT", optionsKeepMythicBox, "RIGHT", 8, 0)
-optionsKeepMythicLabel:SetText(L["Keep M+ Panel Open"])
-optionsKeepMythicBox:Hide()
-optionsKeepMythicLabel:Hide()
-
-local optionsThemeModeLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsThemeModeLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -268)
-optionsThemeModeLabel:SetText(L["Theme"])
-local optionsThemeModeNotice = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-optionsThemeModeNotice:SetPoint("LEFT", optionsThemeModeLabel, "RIGHT", 8, 0)
-optionsThemeModeNotice:SetText(L["|cffffff00Will Force Reload|r"])
-local optionsThemeModeButton = addonTable.CreateThemeModeDropdown(optionsPanel, 170)
-optionsThemeModeButton:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -172)
-
-local optionsStyleLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsStyleLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -204)
-optionsStyleLabel:SetText(L["Modern Style"])
-optionsStyleButton, optionsStyleList = addonTable.CreateThemeStyleDropdown(optionsPanel, 170)
-optionsStyleButton:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -222)
-
-local optionsThemeAccentLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsThemeAccentLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -254)
-optionsThemeAccentLabel:SetText(L["Modern Accent"])
-optionsThemeButton, optionsThemeList = addonTable.CreateThemeDropdown(optionsPanel, 170)
-optionsThemeButton:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -272)
-
-optionsThemeColorButton = addonTable.CreateFlatButton(optionsPanel, L["Custom Accent"], 170)
-optionsThemeColorButton:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -298)
-optionsThemeColorButton:SetScript("OnClick", function()
-    if addonTable.OpenThemeColorPicker then
-        addonTable.OpenThemeColorPicker()
-    end
-end)
-optionsThemeColorButton:SetScript("OnEnter", function(self)
-    self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Custom Accent"], 1, 1, 1)
-    GameTooltip:AddLine(L["Choose a custom accent color for the Modern theme."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsThemeColorButton:SetScript("OnLeave", function(self)
-    self:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER or {0, 0, 0, 1}))
-    GameTooltip:Hide()
-end)
-
-local optionsKeybindLabel
-local optionsSetBindButton
-local optionsClearBindButton
-
-do
-    local BROWSER_BINDING_COMMAND = "OAKLFGSORTER_TOGGLEBROWSER"
-    local browserBindingCaptureActive = false
-    optionsKeybindLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-    optionsKeybindLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -154)
-    optionsKeybindLabel:SetText(L["Browser Keybind"])
-
-    local optionsKeybindValue = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    optionsKeybindValue:SetPoint("TOPLEFT", optionsKeybindLabel, "BOTTOMLEFT", 0, -36)
-    optionsKeybindValue:SetWidth(175)
-    optionsKeybindValue:SetJustifyH("LEFT")
-    optionsKeybindValue:SetJustifyV("TOP")
-    optionsKeybindValue:SetTextColor(0.84, 0.84, 0.84)
-    optionsKeybindValue:SetHeight(24)
-    optionsKeybindValue:SetText("")
-    optionsKeybindValue:Hide()
-    addonTable.OptionsKeybindValue = optionsKeybindValue
-
-    local function FormatOakBindingText()
-        local key1, key2 = GetBindingKey and GetBindingKey(BROWSER_BINDING_COMMAND)
-        local formatted = {}
-
-        local function FormatSingleBinding(binding)
-            if not binding or binding == "" then
-                return nil
-            end
-
-            local normalized = tostring(binding):upper()
-            local tokens = {}
-            for token in normalized:gmatch("[^-]+") do
-                tokens[#tokens + 1] = token
-            end
-
-            if #tokens == 0 then
-                return nil
-            end
-
-            local parts = {}
-            for i = 1, #tokens - 1 do
-                local token = tokens[i]
-                if token == "C" or token == "CTRL" or token == "CONTROL" then
-                    parts[#parts + 1] = "CTRL"
-                elseif token == "A" or token == "ALT" then
-                    parts[#parts + 1] = "ALT"
-                elseif token == "S" or token == "SHIFT" then
-                    parts[#parts + 1] = "SHIFT"
-                end
-            end
-
-            local keyToken = tokens[#tokens]
-            local keyText = (GetBindingText and GetBindingText(keyToken, "KEY_")) or keyToken
-            if keyText and keyText ~= "" then
-                parts[#parts + 1] = keyText
-            end
-
-            return table.concat(parts, " + ")
-        end
-
-        if key1 then
-            formatted[#formatted + 1] = FormatSingleBinding(key1)
-        end
-        if key2 then
-            formatted[#formatted + 1] = FormatSingleBinding(key2)
-        end
-
-        if #formatted == 0 then
-            return "Not bound."
-        end
-
-        return table.concat(formatted, ", ")
-    end
-
-    local function StopBrowserBindingCapture()
-        browserBindingCaptureActive = false
-        optionsPanel:EnableKeyboard(false)
-        optionsPanel:SetPropagateKeyboardInput(true)
-    end
-
-    local function SaveBrowserBinding(bindingKey)
-        if InCombatLockdown and InCombatLockdown() then
-            optionsKeybindValue:SetText(L["Cannot change bindings in combat."])
-            StopBrowserBindingCapture()
-            return false
-        end
-
-        local old1, old2 = GetBindingKey(BROWSER_BINDING_COMMAND)
-        if old1 then SetBinding(old1, nil) end
-        if old2 then SetBinding(old2, nil) end
-        if bindingKey and bindingKey ~= "" then
-            SetBinding(bindingKey, BROWSER_BINDING_COMMAND)
-        end
-
-        SaveBindings(GetCurrentBindingSet())
-        StopBrowserBindingCapture()
-        if addonTable.RefreshOptionsPanel then
-            addonTable.RefreshOptionsPanel()
-        end
-        return true
-    end
-
-    local function BuildCapturedBinding(key)
-        if not key or key == "" then
-            return nil
-        end
-
-        if key == "LSHIFT" or key == "RSHIFT" or key == "LCTRL" or key == "RCTRL" or key == "LALT" or key == "RALT" then
-            return nil
-        end
-
-        local prefix = ""
-        if IsControlKeyDown and IsControlKeyDown() and key ~= "LCTRL" and key ~= "RCTRL" then
-            prefix = prefix .. "CTRL-"
-        end
-        if IsAltKeyDown and IsAltKeyDown() and key ~= "LALT" and key ~= "RALT" then
-            prefix = prefix .. "ALT-"
-        end
-        if IsShiftKeyDown and IsShiftKeyDown() and key ~= "LSHIFT" and key ~= "RSHIFT" then
-            prefix = prefix .. "SHIFT-"
-        end
-
-        return prefix .. key
-    end
-
-    optionsSetBindButton = addonTable.CreateFlatButton(optionsPanel, L["Set Key"], 84)
-    optionsSetBindButton:SetPoint("TOPLEFT", optionsKeybindLabel, "BOTTOMLEFT", 0, -10)
-    optionsSetBindButton:SetScript("OnClick", function()
-        if InCombatLockdown and InCombatLockdown() then
-            optionsKeybindValue:SetText(L["Cannot change bindings in combat."])
-            optionsKeybindValue:Show()
-            return
-        end
-
-        browserBindingCaptureActive = true
-        optionsPanel:EnableKeyboard(true)
-        optionsPanel:SetPropagateKeyboardInput(false)
-        optionsKeybindValue:SetText(L["Press a key combination. Esc cancels. Backspace clears."])
-        optionsKeybindValue:Show()
-        if optionsSetBindButton.text then
-            optionsSetBindButton.text:SetText(L["Press Key..."])
-        end
-    end)
-    optionsSetBindButton:SetScript("OnEnter", function(self)
-        self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-        if not browserBindingCaptureActive then
-            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:SetText(L["Set Key"], 1, 1, 1)
-            GameTooltip:AddLine(L["Assign or replace Oak's browser toggle binding."], 1, 1, 1, true)
-            GameTooltip:Show()
-        end
-    end)
-    optionsSetBindButton:SetScript("OnLeave", function(self)
-        self:SetBackdropBorderColor(0, 0, 0, 1)
-        GameTooltip:Hide()
-    end)
-
-    optionsClearBindButton = addonTable.CreateFlatButton(optionsPanel, L["Clear"], 62)
-    optionsClearBindButton:SetPoint("LEFT", optionsSetBindButton, "RIGHT", 6, 0)
-    optionsClearBindButton:SetScript("OnClick", function()
-        SaveBrowserBinding(nil)
-    end)
-
-    optionsPanel:SetPropagateKeyboardInput(true)
-    optionsPanel:SetScript("OnKeyDown", function(_, key)
-        if not browserBindingCaptureActive then
-            return
-        end
-
-        if key == "ESCAPE" then
-            StopBrowserBindingCapture()
-            if addonTable.RefreshOptionsPanel then
-                addonTable.RefreshOptionsPanel()
-            end
-            return
-        end
-
-        if key == "BACKSPACE" then
-            SaveBrowserBinding(nil)
-            return
-        end
-
-        local bindingKey = BuildCapturedBinding(key)
-        if not bindingKey then
-            optionsKeybindValue:SetText(L["Choose a non-modifier key."])
-            return
-        end
-
-        SaveBrowserBinding(bindingKey)
-    end)
-
-    addonTable.FormatOakBindingText = FormatOakBindingText
-    addonTable.SetOakBrowserBinding = SaveBrowserBinding
-    addonTable.BuildOakBrowserBinding = BuildCapturedBinding
-    addonTable.IsBrowserBindingCaptureActive = function()
-        return browserBindingCaptureActive
-    end
-    addonTable.OptionsKeybindLabel = optionsKeybindLabel
-    addonTable.OptionsSetBindButton = optionsSetBindButton
-    addonTable.OptionsClearBindButton = optionsClearBindButton
-end
-
-optionsPanel:HookScript("OnHide", function()
-    optionsPanel:EnableKeyboard(false)
-    optionsPanel:SetPropagateKeyboardInput(true)
-end)
-
-local function ApplyNeutralOptionsToggleVisual(button, label, isActive)
-    ApplySharedRegionToggleVisual(button, label, isActive)
-end
-
-local ApplySpecToggleVisual = ApplyNeutralOptionsToggleVisual
-local ApplyMinimapToggleVisual = ApplyNeutralOptionsToggleVisual
-
-function addonTable.SetShowSpecIcons(enabled)
-    OakLFGSorterDB.showSpecIcons = enabled == true
-    if addonTable.UpdateDisplay then addonTable.UpdateDisplay() end
-    if addonTable.OAK_SEARCH and addonTable.OAK_SEARCH.UpdateDisplay then addonTable.OAK_SEARCH:UpdateDisplay() end
-    if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
-    if addonTable.RefreshSearchOptionsPanel then addonTable.RefreshSearchOptionsPanel() end
-end
-
-function addonTable.SetShowMinimapButton(enabled)
-    OakLFGSorterDB.hideMinimapButton = enabled ~= true
-    if addonTable.UpdateMinimapButtonVisibility then
-        addonTable.UpdateMinimapButtonVisibility()
-    end
-    if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
-end
-
-function addonTable.SetShowPartyKeys(enabled)
-    OakLFGSorterDB.showPartyKeys = enabled == true
-    if addonTable.UpdatePartyKeysPanel then addonTable.UpdatePartyKeysPanel() end
-    if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
-end
-
-function addonTable.SetBrowserTooltipOnCursor(enabled)
-    OakLFGSorterDB.attachBrowserTooltipToCursor = enabled == true
-    if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
-end
-
-function addonTable.SetKeepUnavailableResults(enabled)
-    local filters = BrowserFilterState()
-    filters.keepUnavailable = enabled == true
-    if C_LFGList and C_LFGList.HasActiveEntryInfo and C_LFGList.HasActiveEntryInfo()
-            and addonTable.FetchApplicantData then
-        addonTable.FetchApplicantData()
-    end
-    if addonTable.UpdateDisplay then addonTable.UpdateDisplay() end
-    if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
-end
-
-function addonTable.SetMythicPlusPanelSide(side)
-    OakLFGSorterDB.mythicPlusPanelSide = side == "LEFT" and "LEFT" or "RIGHT"
-    if addonTable.PositionMythicPlusPanel then
-        addonTable.PositionMythicPlusPanel()
-    end
-    if addonTable.UpdateAuxPanelAnchors then
-        addonTable.UpdateAuxPanelAnchors()
-    end
-    if addonTable.RefreshOptionsPanel then addonTable.RefreshOptionsPanel() end
-end
-
-optionsSpecBox:SetScript("OnClick", function()
-    addonTable.SetShowSpecIcons(not (OakLFGSorterDB.showSpecIcons == true))
-end)
-optionsSpecBox:SetScript("OnEnter", function(self)
-    ApplySpecToggleVisual(self, optionsSpecLabel, OakLFGSorterDB.showSpecIcons == true)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Show Spec Icons"], 1, 1, 1)
-    GameTooltip:AddLine(L["Show specialization icons instead of abbreviated names in the applicant list."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsSpecBox:SetScript("OnLeave", function()
-    ApplySpecToggleVisual(optionsSpecBox, optionsSpecLabel, OakLFGSorterDB.showSpecIcons == true)
-    GameTooltip:Hide()
-end)
-
-addonTable.OptionsRegionFlagsBox:SetScript("OnClick", addonTable.ToggleSharedRegionFlagsSetting)
-addonTable.OptionsRegionFlagsBox:SetScript("OnEnter", function(self)
-    local isActive = OakLFGSorterDB.showRegions == true and OakLFGSorterDB.showRegionFlags == true and addonTable.CanShowRegionFlags and addonTable.CanShowRegionFlags()
-    ApplySharedRegionToggleVisual(self, addonTable.OptionsRegionFlagsLabel, isActive)
-    addonTable.ShowRegionFlagsToggleTooltip(self)
-end)
-addonTable.OptionsRegionFlagsBox:SetScript("OnLeave", function()
-    local isActive = OakLFGSorterDB.showRegions == true and OakLFGSorterDB.showRegionFlags == true and addonTable.CanShowRegionFlags and addonTable.CanShowRegionFlags()
-    ApplySharedRegionToggleVisual(addonTable.OptionsRegionFlagsBox, addonTable.OptionsRegionFlagsLabel, isActive)
-    GameTooltip:Hide()
-end)
-
-optionsMinimapBox:SetScript("OnClick", function()
-    addonTable.SetShowMinimapButton(OakLFGSorterDB.hideMinimapButton == true)
-end)
-optionsMinimapBox:SetScript("OnEnter", function(self)
-    ApplyMinimapToggleVisual(self, optionsMinimapLabel, not (OakLFGSorterDB and OakLFGSorterDB.hideMinimapButton == true))
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Show Minimap Button"], 1, 1, 1)
-    GameTooltip:AddLine(L["Show Oak's minimap button for quick access to the browser and options."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsMinimapBox:SetScript("OnLeave", function()
-    ApplyMinimapToggleVisual(optionsMinimapBox, optionsMinimapLabel, not (OakLFGSorterDB and OakLFGSorterDB.hideMinimapButton == true))
-    GameTooltip:Hide()
-end)
-
-optionsPartyKeysBox:SetScript("OnClick", function()
-    addonTable.SetShowPartyKeys(not (OakLFGSorterDB.showPartyKeys == true))
-end)
-optionsPartyKeysBox:SetScript("OnEnter", function(self)
-    ApplyMinimapToggleVisual(self, optionsPartyKeysLabel, OakLFGSorterDB.showPartyKeys == true)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Show Party Keys"], 1, 1, 1)
-    GameTooltip:AddLine(L["Show the Party Keys panel while browsing dungeons or listing groups."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsPartyKeysBox:SetScript("OnLeave", function()
-    ApplyMinimapToggleVisual(optionsPartyKeysBox, optionsPartyKeysLabel, OakLFGSorterDB.showPartyKeys == true)
-    GameTooltip:Hide()
-end)
-
-optionsBrowserTooltipBox:SetScript("OnClick", function()
-    addonTable.SetBrowserTooltipOnCursor(not (OakLFGSorterDB.attachBrowserTooltipToCursor == true))
-end)
-optionsBrowserTooltipBox:SetScript("OnEnter", function(self)
-    ApplyMinimapToggleVisual(self, optionsBrowserTooltipLabel, OakLFGSorterDB.attachBrowserTooltipToCursor == true)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Tooltip on Cursor"], 1, 1, 1)
-    GameTooltip:AddLine(L["When enabled, browser row tooltips follow the mouse cursor. When disabled, they anchor to the right of Oak's rightmost visible panel."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsBrowserTooltipBox:SetScript("OnLeave", function()
-    ApplyMinimapToggleVisual(optionsBrowserTooltipBox, optionsBrowserTooltipLabel, OakLFGSorterDB.attachBrowserTooltipToCursor == true)
-    GameTooltip:Hide()
-end)
-
-optionsKeepGoneBox:SetScript("OnClick", function()
-    local filters = BrowserFilterState()
-    addonTable.SetKeepUnavailableResults(not (filters.keepUnavailable == true))
-    filters = BrowserFilterState()
-    ApplyNeutralOptionsToggleVisual(optionsKeepGoneBox, optionsKeepGoneLabel, filters.keepUnavailable == true)
-end)
-optionsKeepGoneBox:SetScript("OnEnter", function(self)
-    local filters = BrowserFilterState()
-    ApplyNeutralOptionsToggleVisual(self, optionsKeepGoneLabel, filters.keepUnavailable == true)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Keep Delisted/Cancelled/Filtered"], 1, 1, 1)
-    GameTooltip:AddLine(L["Keeps visible browser rows stable during live updates when they become delisted, cancelled, full, or filtered. Manual Refresh loads a fresh list."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsKeepGoneBox:SetScript("OnLeave", function()
-    local filters = BrowserFilterState()
-    ApplyNeutralOptionsToggleVisual(optionsKeepGoneBox, optionsKeepGoneLabel, filters.keepUnavailable == true)
-    GameTooltip:Hide()
-end)
-
-optionsMythicSideButton:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["M+ Panel Side"], 1, 1, 1)
-    GameTooltip:AddLine(L["Choose whether the Mythic+ panel opens to the left or right of Oak."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsMythicSideButton:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-end)
-
-optionsKeepMythicBox:SetScript("OnClick", function()
-    optionsKeepMythicBox:Hide()
-    optionsKeepMythicLabel:Hide()
-end)
-optionsKeepMythicBox:SetScript("OnEnter", function(self)
-    self:Hide()
-    optionsKeepMythicLabel:Hide()
-end)
-optionsKeepMythicBox:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-end)
-
 browserRegionFilterLabel = browserContent:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
 browserRegionFilterLabel:SetText(L["Regions"])
 
@@ -5007,693 +4263,20 @@ do
         CreateRegionFilterOption(browserContent, regionCode, xOffset, yOffset)
     end
 end
-local optionsFontLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsFontLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -470)
-optionsFontLabel:SetText(L["Addon Font"])
-local optionsFontButton, optionsFontList = addonTable.CreateFontDropdown(optionsPanel, 170)
-optionsFontButton:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -488)
-
-local function ApplyOptionsSliderChrome(slider)
-    if not slider then
-        return
-    end
-    slider:SetWidth(120)
-    if addonTable.ApplySliderChrome then
-        addonTable.ApplySliderChrome(slider)
-    end
-end
-
-local optionsFontSizeLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsFontSizeLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -520)
-optionsFontSizeLabel:SetText(L["Font Size"])
-local optionsFontSizeValue = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsFontSizeValue:SetPoint("LEFT", optionsPanel, "TOPLEFT", 170, -520)
-
-local optionsFontSizeSlider = CreateFrame("Slider", nil, optionsPanel, "OptionsSliderTemplate")
-optionsFontSizeSlider:SetSize(120, 10)
-optionsFontSizeSlider:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -538)
-optionsFontSizeSlider:SetMinMaxValues(10, 18)
-optionsFontSizeSlider:SetValueStep(1)
-optionsFontSizeSlider:SetObeyStepOnDrag(true)
-optionsFontSizeSlider:SetOrientation("HORIZONTAL")
-optionsFontSizeSlider:SetObeyStepOnDrag(true)
-ApplyOptionsSliderChrome(optionsFontSizeSlider)
-do
-    local low = optionsFontSizeSlider.Low or (optionsFontSizeSlider.GetName and optionsFontSizeSlider:GetName() and _G[optionsFontSizeSlider:GetName() .. "Low"])
-    local high = optionsFontSizeSlider.High or (optionsFontSizeSlider.GetName and optionsFontSizeSlider:GetName() and _G[optionsFontSizeSlider:GetName() .. "High"])
-    local text = optionsFontSizeSlider.Text or (optionsFontSizeSlider.GetName and optionsFontSizeSlider:GetName() and _G[optionsFontSizeSlider:GetName() .. "Text"])
-    if low then low:Hide() end
-    if high then high:Hide() end
-    if text then text:Hide() end
-end
-optionsFontSizeSlider:SetScript("OnValueChanged", function(self, value)
-    local rounded = math.floor((value or 12) + 0.5)
-    optionsFontSizeValue:SetText(tostring(rounded))
-    if addonTable.SetFontSize then
-        addonTable.SetFontSize(rounded)
-        addonTable.RefreshRegisteredFontDropdowns()
-    end
-end)
-optionsFontSizeSlider:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Font Size"], 1, 1, 1)
-    GameTooltip:AddLine(L["Adjust the base Oak font size used throughout the addon."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsFontSizeSlider:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-end)
-optionsFontSizeSlider:SetValue(addonTable.GetFontSize and addonTable.GetFontSize() or 12)
-
-local optionsOpacityLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsOpacityLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -570)
-optionsOpacityLabel:SetText(L["Window Opacity"])
-local optionsOpacityValue = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsOpacityValue:SetPoint("LEFT", optionsPanel, "TOPLEFT", 170, -570)
-
-local optionsOpacitySlider = CreateFrame("Slider", nil, optionsPanel, "OptionsSliderTemplate")
-optionsOpacitySlider:SetSize(120, 10)
-optionsOpacitySlider:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -588)
-optionsOpacitySlider:SetMinMaxValues(0.35, 1.0)
-optionsOpacitySlider:SetValueStep(0.05)
-optionsOpacitySlider:SetObeyStepOnDrag(true)
-optionsOpacitySlider:SetOrientation("HORIZONTAL")
-optionsOpacitySlider:SetObeyStepOnDrag(true)
-ApplyOptionsSliderChrome(optionsOpacitySlider)
-do
-    local low = optionsOpacitySlider.Low or (optionsOpacitySlider.GetName and optionsOpacitySlider:GetName() and _G[optionsOpacitySlider:GetName() .. "Low"])
-    local high = optionsOpacitySlider.High or (optionsOpacitySlider.GetName and optionsOpacitySlider:GetName() and _G[optionsOpacitySlider:GetName() .. "High"])
-    local text = optionsOpacitySlider.Text or (optionsOpacitySlider.GetName and optionsOpacitySlider:GetName() and _G[optionsOpacitySlider:GetName() .. "Text"])
-    if low then low:Hide() end
-    if high then high:Hide() end
-    if text then text:Hide() end
-end
-optionsOpacitySlider:SetScript("OnValueChanged", function(self, value)
-    local rounded = math.floor(value * 100 + 0.5) / 100
-    optionsOpacityValue:SetText(string.format("%d%%", rounded * 100))
-    if addonTable.SetWindowOpacity then
-        addonTable.SetWindowOpacity(rounded)
-    end
-end)
-optionsOpacitySlider:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Window Opacity"], 1, 1, 1)
-    GameTooltip:AddLine(L["Adjust the background opacity used by Oak's windows and side panels."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsOpacitySlider:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-end)
-optionsOpacitySlider:SetValue(addonTable.GetWindowOpacity and addonTable.GetWindowOpacity() or 0.85)
-
-local optionsFrameStrataLabel = optionsPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-optionsFrameStrataLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -620)
-optionsFrameStrataLabel:SetText(L["Frame Strata"])
-local optionsFrameStrataButton, optionsFrameStrataList = addonTable.CreateSimpleDropdown(
-    optionsPanel,
-    170,
-    function()
-        local current = addonTable.GetFrameStrata and addonTable.GetFrameStrata() or "DIALOG"
-        for _, option in ipairs(addonTable.GetFrameStrataOptions and addonTable.GetFrameStrataOptions() or {}) do
-            if option.id == current then
-                return option.label
-            end
-        end
-        return current
-    end,
-    function()
-        return addonTable.GetFrameStrataOptions and addonTable.GetFrameStrataOptions() or {}
-    end,
-    function(id)
-        if addonTable.SetFrameStrataPreference then
-            addonTable.SetFrameStrataPreference(id)
-        end
-    end
-)
-optionsFrameStrataButton:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, -638)
-optionsFrameStrataButton:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Frame Strata"], 1, 1, 1)
-    GameTooltip:AddLine(L["Controls how high Oak sits relative to other UI windows. Lower strata lets other frames appear above it."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-optionsFrameStrataButton:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-end)
-
-local optionsScaleLabel = addonTable.ScaleLabel
-local optionsScaleSlider = addonTable.ScaleSlider
-local optionsScaleEdit = addonTable.ScaleEdit
-local optionsScaleReset = addonTable.ScaleReset
-local optionsScaleValue = nil
-if optionsScaleLabel and optionsScaleSlider and optionsScaleEdit and optionsScaleReset then
-    optionsScaleSlider:SetParent(optionsPanel)
-    optionsScaleEdit:SetParent(optionsPanel)
-    optionsScaleReset:SetParent(optionsPanel)
-    optionsScaleLabel:SetParent(optionsPanel)
-    optionsScaleSlider:SetSize(120, 10)
-    optionsScaleLabel:SetText(L["Scale"])
-    optionsScaleReset:SetLabel(L["Reset"])
-    optionsScaleReset:SetAutoWidth(45, 120, 20)
-    optionsScaleReset:RefreshAutoWidth()
-end
-
-function addonTable.UpdateOptionsRegionLayout()
-    local function SetTopLeft(frame, x, y)
-        if frame then
-            frame:ClearAllPoints()
-            frame:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", x, y)
-        end
-    end
-
-    local function SetShown(frame, isShown)
-        if frame then
-            if isShown then
-                frame:Show()
-            else
-                frame:Hide()
-            end
-            if frame.SetEnabled then
-                frame:SetEnabled(isShown)
-            end
-        end
-    end
-
-    local y = -198
-    SetTopLeft(optionsMythicSideLabel, 15, y)
-    SetTopLeft(optionsMythicSideButton, 15, y - 18)
-    y = y - 50
-    SetTopLeft(optionsThemeModeLabel, 15, y)
-    SetTopLeft(optionsThemeModeButton, 15, y - 18)
-    y = y - 44
-
-    local isModernTheme = addonTable.IsModernTheme and addonTable.IsModernTheme()
-    SetShown(optionsStyleLabel, isModernTheme)
-    SetShown(optionsStyleButton, isModernTheme)
-    SetShown(optionsThemeAccentLabel, isModernTheme)
-    SetShown(optionsThemeButton, isModernTheme)
-    SetShown(optionsThemeColorButton, isModernTheme)
-
-    if isModernTheme then
-        SetTopLeft(optionsStyleLabel, 15, y)
-        SetTopLeft(optionsStyleButton, 15, y - 18)
-        y = y - 44
-        SetTopLeft(optionsThemeAccentLabel, 15, y)
-        SetTopLeft(optionsThemeButton, 15, y - 18)
-        y = y - 44
-        SetTopLeft(optionsThemeColorButton, 15, y - 4)
-        y = y - 34
-    end
-
-    if optionsKeybindLabel then
-        SetTopLeft(optionsKeybindLabel, 15, y)
-        if optionsSetBindButton then
-            optionsSetBindButton:ClearAllPoints()
-            optionsSetBindButton:SetPoint("TOPLEFT", optionsKeybindLabel, "BOTTOMLEFT", 0, -10)
-        end
-        if optionsClearBindButton and optionsSetBindButton then
-            optionsClearBindButton:ClearAllPoints()
-            optionsClearBindButton:SetPoint("LEFT", optionsSetBindButton, "RIGHT", 6, 0)
-        end
-        if addonTable.OptionsKeybindValue then
-            addonTable.OptionsKeybindValue:ClearAllPoints()
-            addonTable.OptionsKeybindValue:SetPoint("TOPLEFT", optionsKeybindLabel, "BOTTOMLEFT", 0, -36)
-        end
-    end
-
-    local fontTop = y - 76
-    optionsFontLabel:ClearAllPoints()
-    optionsFontLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, fontTop)
-    optionsFontButton:ClearAllPoints()
-    optionsFontButton:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, fontTop - 18)
-
-    local fontSizeTop = fontTop - 52
-    optionsFontSizeLabel:ClearAllPoints()
-    optionsFontSizeLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, fontSizeTop)
-    optionsFontSizeValue:ClearAllPoints()
-    optionsFontSizeValue:SetPoint("LEFT", optionsFontSizeLabel, "RIGHT", 12, 0)
-    optionsFontSizeSlider:ClearAllPoints()
-    optionsFontSizeSlider:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, fontSizeTop - 18)
-
-    local opacityTop = fontSizeTop - 42
-    optionsOpacityLabel:ClearAllPoints()
-    optionsOpacityLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, opacityTop)
-    optionsOpacityValue:ClearAllPoints()
-    optionsOpacityValue:SetPoint("LEFT", optionsOpacityLabel, "RIGHT", 12, 0)
-    optionsOpacitySlider:ClearAllPoints()
-    optionsOpacitySlider:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, opacityTop - 18)
-    local strataTop = opacityTop - 42
-    optionsFrameStrataLabel:ClearAllPoints()
-    optionsFrameStrataLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, strataTop)
-    optionsFrameStrataButton:ClearAllPoints()
-    optionsFrameStrataButton:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, strataTop - 18)
-    if optionsScaleLabel and optionsScaleSlider and optionsScaleEdit and optionsScaleReset then
-        local scaleTop = strataTop - 52
-        optionsScaleLabel:ClearAllPoints()
-        optionsScaleLabel:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, scaleTop)
-        if optionsScaleValue then
-            optionsScaleValue:Hide()
-        end
-        optionsScaleSlider:ClearAllPoints()
-        optionsScaleSlider:SetPoint("TOPLEFT", optionsPanel, "TOPLEFT", 15, scaleTop - 18)
-        optionsScaleSlider:SetWidth(120)
-        optionsScaleEdit:ClearAllPoints()
-        optionsScaleEdit:SetPoint("LEFT", optionsScaleSlider, "RIGHT", 8, 0)
-        optionsScaleReset:ClearAllPoints()
-        optionsScaleReset:SetPoint("TOPLEFT", optionsScaleSlider, "BOTTOMLEFT", 0, -6)
-        local panelHeight = math.max(560, math.abs(scaleTop - 18) + 74)
-        optionsPanel:SetHeight(panelHeight)
-    else
-        local panelHeight = math.max(500, math.abs(strataTop - 18) + 56)
-        optionsPanel:SetHeight(panelHeight)
-    end
-end
-
-local function RefreshOptionsPanel()
-    addonTable.UpdateOptionsRegionLayout()
-    ApplySharedRegionToggleVisual(optionsRegionBox, optionsRegionLabel, OakLFGSorterDB.showRegions == true)
-    do
-        local canShowFlags = addonTable.CanShowRegionFlags and addonTable.CanShowRegionFlags()
-        local showFlagsToggle = OakLFGSorterDB.showRegions == true and canShowFlags
-        local isFlagsActive = showFlagsToggle and OakLFGSorterDB.showRegionFlags == true
-        ApplySharedRegionToggleVisual(addonTable.OptionsRegionFlagsBox, addonTable.OptionsRegionFlagsLabel, isFlagsActive)
-        if showFlagsToggle then
-            addonTable.OptionsRegionFlagsBox:Show()
-            addonTable.OptionsRegionFlagsLabel:Show()
-            addonTable.OptionsRegionFlagsLabel:SetAlpha(1)
-        else
-            addonTable.OptionsRegionFlagsBox:Hide()
-            addonTable.OptionsRegionFlagsLabel:Hide()
-            if not canShowFlags then
-                OakLFGSorterDB.showRegionFlags = false
-            end
-        end
-    end
-    ApplySpecToggleVisual(optionsSpecBox, optionsSpecLabel, OakLFGSorterDB.showSpecIcons == true)
-    ApplyMinimapToggleVisual(optionsMinimapBox, optionsMinimapLabel, not (OakLFGSorterDB and OakLFGSorterDB.hideMinimapButton == true))
-    ApplyMinimapToggleVisual(optionsPartyKeysBox, optionsPartyKeysLabel, OakLFGSorterDB.showPartyKeys == true)
-    ApplyMinimapToggleVisual(optionsBrowserTooltipBox, optionsBrowserTooltipLabel, OakLFGSorterDB.attachBrowserTooltipToCursor == true)
-    do
-        local filters = BrowserFilterState()
-        if optionsKeepGoneLabel then
-            optionsKeepGoneLabel:SetText(L["Keep Delisted/Cancelled/Filtered"])
-        end
-        ApplyNeutralOptionsToggleVisual(optionsKeepGoneBox, optionsKeepGoneLabel, filters.keepUnavailable == true)
-    end
-    if optionsMythicSideButton and optionsMythicSideButton.RefreshSelection then
-        optionsMythicSideButton:RefreshSelection()
-    end
-    optionsKeepMythicBox:Hide()
-    optionsKeepMythicLabel:Hide()
-    if optionsThemeModeButton and optionsThemeModeButton.RefreshSelection then
-        optionsThemeModeButton:RefreshSelection()
-    end
-    if optionsStyleButton and optionsStyleButton.RefreshSelection then
-        optionsStyleButton:RefreshSelection()
-    end
-    if optionsThemeButton and optionsThemeButton.RefreshSelection then
-        optionsThemeButton:RefreshSelection()
-    end
-    if optionsThemeColorButton then
-        local isModernTheme = addonTable.IsModernTheme and addonTable.IsModernTheme()
-        if optionsThemeColorButton.SetLabel then
-            optionsThemeColorButton:SetLabel(L["Custom Accent"])
-        end
-        if optionsThemeColorButton.text then
-            optionsThemeColorButton.text:SetTextColor(isModernTheme and 1 or 0.55, isModernTheme and 0.82 or 0.55, isModernTheme and 0 or 0.55, 1)
-        end
-    end
-    if addonTable.OptionsKeybindValue and not (addonTable.IsBrowserBindingCaptureActive and addonTable.IsBrowserBindingCaptureActive()) then
-        local bindingText = addonTable.FormatOakBindingText and addonTable.FormatOakBindingText() or "Not bound."
-        addonTable.OptionsKeybindValue:SetText("")
-        addonTable.OptionsKeybindValue:Hide()
-        if addonTable.OptionsSetBindButton and addonTable.OptionsSetBindButton.text then
-            addonTable.OptionsSetBindButton.text:SetText(bindingText)
-        end
-    end
-
-    for _, regionCode in ipairs(addonTable.GetVisibleRegionFilterOrder and addonTable.GetVisibleRegionFilterOrder()
-        or addonTable.GetRegionFilterOrder and addonTable.GetRegionFilterOrder()
-        or {}) do
-        ApplySharedRegionToggleVisual(regionFilterButtons[regionCode], regionFilterLabels[regionCode], addonTable.IsRegionEnabled and addonTable.IsRegionEnabled(regionCode))
-    end
-    if optionsFontButton and optionsFontButton.RefreshSelection then
-        optionsFontButton:RefreshSelection()
-    end
-    if addonTable.GetFontSize then
-        optionsFontSizeSlider:SetValue(addonTable.GetFontSize())
-    end
-    if addonTable.GetWindowOpacity then
-        optionsOpacitySlider:SetValue(addonTable.GetWindowOpacity())
-    end
-    if optionsFrameStrataButton and optionsFrameStrataButton.RefreshSelection then
-        optionsFrameStrataButton:RefreshSelection()
-    end
-    if optionsScaleValue then
-        optionsScaleValue:Hide()
-    end
-    if optionsFontSizeSlider.GetThumbTexture then
-        local thumbTex = optionsFontSizeSlider:GetThumbTexture()
-        if thumbTex then
-            thumbTex:SetVertexColor(1, 1, 1, 1)
-        end
-    end
-    if optionsOpacitySlider.GetThumbTexture then
-        local thumbTex = optionsOpacitySlider:GetThumbTexture()
-        if thumbTex then
-            thumbTex:SetVertexColor(1, 1, 1, 1)
-        end
-    end
-    ApplyOptionsSliderChrome(optionsFontSizeSlider)
-    ApplyOptionsSliderChrome(optionsOpacitySlider)
-    if optionsScaleSlider then
-        ApplyOptionsSliderChrome(optionsScaleSlider)
-    end
-end
-
-addonTable.RefreshOptionsPanel = RefreshOptionsPanel
-
-addonTable.OptionsBindingsEventFrame = CreateFrame("Frame")
-addonTable.OptionsBindingsEventFrame:RegisterEvent("UPDATE_BINDINGS")
-addonTable.OptionsBindingsEventFrame:SetScript("OnEvent", function()
-    if addonTable.RefreshOptionsPanel then
-        addonTable.RefreshOptionsPanel()
-    end
-end)
-
-if addonTable.ApplyFrameStrata then
-    addonTable.ApplyFrameStrata()
-end
 
 addonTable.RegisterThemeRefresh("ui_filters_theme", function()
-    if addonTable.ApplyPanelChrome then
-        ApplyFlyoutPanelChrome(filterPanel, addonTable.FilterTitle)
-        ApplyFlyoutPanelChrome(browserFilterPanel, addonTable.BrowserFilterTitle)
-        ApplyFlyoutPanelChrome(supportersPanel, addonTable.SupportersTitle)
-        ApplyFlyoutPanelChrome(optionsPanel, optionsTitle)
-    end
-    if addonTable.ApplyBackdropStyle then
-        if addonTable.SupportersFontPickerList then
-            addonTable.ApplyBackdropStyle(addonTable.SupportersFontPickerList, "panel")
-        end
-    end
-    local panelBorder = (addonTable.IsModernTheme and addonTable.IsModernTheme() and addonTable.OAK_COLOR_BORDER) or {1, 1, 1, 1}
-    filterPanel:SetBackdropBorderColor(unpack(panelBorder))
-    browserFilterPanel:SetBackdropBorderColor(unpack(panelBorder))
-    supportersPanel:SetBackdropBorderColor(unpack(panelBorder))
-    optionsPanel:SetBackdropBorderColor(unpack(panelBorder))
-    if addonTable.SupportersFontPickerList then
-        addonTable.SupportersFontPickerList:SetBackdropBorderColor(unpack(panelBorder))
-    end
-    if addonTable.FilterClassDivider then
-        addonTable.FilterClassDivider:SetColorTexture(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 0.5)
-    end
-    if addonTable.FilterBottomDivider then
-        addonTable.FilterBottomDivider:SetColorTexture(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 0.35)
-    end
-    local accent = addonTable.GetThemeAccentColor and addonTable.GetThemeAccentColor(addonTable.GetThemePreset and addonTable.GetThemePreset() or nil) or addonTable.ClassColor
-    optionsTitle:SetTextColor(accent.r, accent.g, accent.b)
-    if addonTable.SupportersTitle then
-        addonTable.SupportersTitle:SetTextColor(accent.r, accent.g, accent.b)
-    end
-    if optionsFontSizeSlider.GetThumbTexture then
-        local thumbTex = optionsFontSizeSlider:GetThumbTexture()
-        if thumbTex then
-            thumbTex:SetVertexColor(1, 1, 1, 1)
-        end
-    end
-    if optionsOpacitySlider.GetThumbTexture then
-        local thumbTex = optionsOpacitySlider:GetThumbTexture()
-        if thumbTex then
-            thumbTex:SetVertexColor(1, 1, 1, 1)
-        end
-    end
-    if addonTable.FilterTitle then
-        addonTable.FilterTitle:SetTextColor(accent.r, accent.g, accent.b)
-    end
-    if addonTable.BrowserFilterTitle then
-        addonTable.BrowserFilterTitle:SetTextColor(accent.r, accent.g, accent.b)
-    end
+    ApplyFlyoutPanelChrome(filterPanel, addonTable.FilterTitle)
+    ApplyFlyoutPanelChrome(browserFilterPanel, addonTable.BrowserFilterTitle)
+
+    local accent = addonTable.ClassColor
+    addonTable.FilterClassDivider:SetColorTexture(accent.r, accent.g, accent.b, 0.5)
+    addonTable.FilterBottomDivider:SetColorTexture(accent.r, accent.g, accent.b, 0.35)
+    addonTable.FilterQuickDivider:SetColorTexture(accent.r, accent.g, accent.b, 0.5)
     browserMinRatingLabel:SetTextColor(accent.r, accent.g, accent.b)
     for _, row in pairs(raidRangeRows) do
-        if row and row.label then
-            row.label:SetTextColor(accent.r, accent.g, accent.b)
-        end
-    end
-    if addonTable.FilterQuickDivider then
-        addonTable.FilterQuickDivider:SetColorTexture(accent.r, accent.g, accent.b, 0.5)
-    end
-    RefreshOptionsPanel()
-end)
-
-function addonTable.ToggleOptionsPanel()
-    if optionsPanel:IsShown() then
-        optionsPanel:Hide()
-    else
-        if addonTable.FilterPanel then addonTable.FilterPanel:Hide() end
-        if addonTable.BrowserFilterPanel then addonTable.BrowserFilterPanel:Hide() end
-        if addonTable.SupportersPanel then addonTable.SupportersPanel:Hide() end
-        HideAllBrowserDropdowns()
-        RefreshOptionsPanel()
-        optionsPanel:Show()
-    end
-    if addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
-end
-
-if addonTable.ApplyWindowOpacity then
-    addonTable.ApplyWindowOpacity()
-end
-
-do
-local suppTitle = supportersPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontLarge")
-addonTable.SupportersTitle = suppTitle
-suppTitle:SetPoint("TOP", supportersPanel, "TOP", 0, -20)
-suppTitle:SetText("")
-suppTitle:SetTextColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b)
-ApplyFlyoutPanelChrome(supportersPanel, suppTitle)
-
-local fontPickerLabel = supportersPanel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-fontPickerLabel:SetPoint("TOPLEFT", supportersPanel, "TOPLEFT", 15, -330)
-fontPickerLabel:SetText(L["Addon Font"])
-fontPickerLabel:SetTextColor(1, 1, 1)
-fontPickerLabel:Hide()
-
-local suppContent = CreateFrame("Frame", nil, supportersPanel)
-suppContent:SetPoint("TOPLEFT", supportersPanel, "TOPLEFT", 14, -42)
-suppContent:SetPoint("BOTTOMRIGHT", supportersPanel, "BOTTOMRIGHT", -14, 58)
-
-local specialThanks = addonTable.SpecialThanks or {}
-local supporterNames = addonTable.Patreons or {}
-local topSupporters = {}
-local generalSupporters = {}
-
-for _, name in ipairs(supporterNames) do
-    if name == "Mandos" then
-        topSupporters[#topSupporters + 1] = name
-    else
-        generalSupporters[#generalSupporters + 1] = name
-    end
-end
-
-local topLabelY = 0
-if #specialThanks > 0 then
-    local specialLabel = suppContent:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    specialLabel:SetPoint("TOP", suppContent, "TOP", 0, topLabelY)
-    specialLabel:SetText(L["Special Thanks"])
-    specialLabel:SetTextColor(0.96, 0.82, 0.36)
-
-    local specialY = topLabelY - 14
-    for _, entry in ipairs(specialThanks) do
-        local line = suppContent:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-        line:SetPoint("TOP", suppContent, "TOP", 0, specialY)
-        line:SetWidth(310)
-        if line.SetWordWrap then line:SetWordWrap(false) end
-        line:SetJustifyH("CENTER")
-        line:SetText(L[entry.textKey or entry.name or ""])
-        line:SetTextColor(0.84, 0.84, 0.84)
-        specialY = specialY - 13
-    end
-
-    topLabelY = specialY - 8
-end
-
-local topSectionLabel = suppContent:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-topSectionLabel:SetPoint("TOP", suppContent, "TOP", 0, topLabelY)
-topSectionLabel:SetText(L["Top Supporters"])
-topSectionLabel:SetTextColor(0.96, 0.82, 0.36)
-
-local function CreateRainbowSupporterLine(parent, text, xOffset, yOffset)
-    local colors = {
-        { 0.96, 0.82, 0.36 },
-        { 0.53, 0.67, 0.99 },
-        { 0.73, 0.56, 0.97 },
-        { 0.49, 0.83, 1.00 },
-        { 0.93, 0.41, 0.71 },
-        { 0.76, 0.93, 0.45 },
-    }
-    local previous
-    for index = 1, #text do
-        local letter = text:sub(index, index)
-        local fs = parent:CreateFontString(nil, "OVERLAY", "SorterClassic_FontLarge")
-        if previous then
-            fs:SetPoint("LEFT", previous, "RIGHT", 0, 0)
-        else
-            fs:SetPoint("TOPLEFT", parent, "TOPLEFT", xOffset, yOffset)
-        end
-        fs:SetText(letter)
-        local color = colors[((index - 1) % #colors) + 1]
-        fs:SetTextColor(color[1], color[2], color[3])
-        previous = fs
-    end
-end
-
-local topYOffset = topLabelY - 18
-for _, name in ipairs(topSupporters) do
-    local estimatedWidth = #tostring(name or "") * 9
-    CreateRainbowSupporterLine(suppContent, name, math.max(6, math.floor((332 - estimatedWidth) / 2)), topYOffset)
-    topYOffset = topYOffset - 22
-end
-
-local divider = suppContent:CreateTexture(nil, "ARTWORK")
-divider:SetColorTexture(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 0.35)
-divider:SetSize(300, 1)
-divider:SetPoint("TOP", suppContent, "TOP", 0, topYOffset + 4)
-
-local supportersLabel = suppContent:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-supportersLabel:SetPoint("TOP", suppContent, "TOP", 0, topYOffset - 5)
-supportersLabel:SetText(L["Supporters"])
-supportersLabel:SetTextColor(0.84, 0.84, 0.84)
-supportersLabel:SetJustifyH("CENTER")
-
-local listStartY = topYOffset - 17
-local supporterCount = #generalSupporters
-local supporterColumns = 4
-local supporterRows = math.max(1, math.ceil(supporterCount / supporterColumns))
-local columnWidth = 83
-local rowHeight = 13
-
-for index, name in ipairs(generalSupporters) do
-    local pt = suppContent:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    local column = math.floor((index - 1) / supporterRows)
-    local row = (index - 1) % supporterRows
-    pt:SetPoint("TOPLEFT", suppContent, "TOPLEFT", 0 + (column * columnWidth), listStartY - (row * rowHeight))
-    pt:SetWidth(columnWidth - 4)
-    if pt.SetWordWrap then
-        pt:SetWordWrap(false)
-    end
-    if pt.SetNonSpaceWrap then
-        pt:SetNonSpaceWrap(false)
-    end
-    pt:SetJustifyH("LEFT")
-    pt:SetText(name)
-    pt:SetTextColor(0.8, 0.8, 0.8)
-end
-
-if addonTable.Socials then
-    local buttonWidth = 102
-    local buttonHeight = 20
-    local buttonGap = 6
-    local totalButtons = #addonTable.Socials
-    local firstRowCount = math.min(3, totalButtons)
-    local secondRowCount = math.max(0, totalButtons - firstRowCount)
-    for index, social in ipairs(addonTable.Socials) do
-        local btn = addonTable.CreateFlatButton(supportersPanel, social.name, buttonWidth)
-        btn:SetHeight(buttonHeight)
-        btn:SetAutoWidth(buttonWidth, buttonWidth, buttonHeight)
-        local row = index <= firstRowCount and 0 or 1
-        local column = row == 0 and (index - 1) or (index - firstRowCount - 1)
-        local rowCount = row == 0 and firstRowCount or secondRowCount
-        local rowWidth = (rowCount * buttonWidth) + math.max(0, rowCount - 1) * buttonGap
-        local x = -math.floor(rowWidth / 2) + math.floor(buttonWidth / 2) + column * (buttonWidth + buttonGap)
-        btn:SetPoint("BOTTOM", supportersPanel, "BOTTOM", x, 12 + ((1 - row) * 24))
-        btn:SetScript("OnClick", function()
-            StaticPopup_Show("OAK_LFG_URL_COPY", "", "", social.url)
-        end)
-    end
-end
-
-local fontPickerButton = addonTable.CreateFlatButton(supportersPanel, addonTable.GetActiveFontName and addonTable.GetActiveFontName() or "OakUI Font", 170)
-fontPickerButton:SetPoint("BOTTOM", supportersPanel, "BOTTOM", 0, 36)
-fontPickerButton:Hide()
-
-local fontPickerList = CreateFrame("Frame", nil, supportersPanel, "BackdropTemplate")
-addonTable.SupportersFontPickerList = fontPickerList
-fontPickerList:SetWidth(170)
-fontPickerList:SetBackdrop({
-    bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 12,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 },
-})
-fontPickerList:SetBackdropColor(1, 1, 1, 1)
-fontPickerList:SetBackdropBorderColor(1, 1, 1, 1)
-fontPickerList:SetFrameStrata("FULLSCREEN_DIALOG")
-fontPickerList:SetFrameLevel(supportersPanel:GetFrameLevel() + 20)
-fontPickerList:Hide()
-
-local fontPickerButtons = {}
-local function RefreshFontPickerOptions()
-    local fontNames = addonTable.GetAvailableFontNames and addonTable.GetAvailableFontNames() or { "OakUI Font" }
-    fontPickerList:SetHeight((math.min(#fontNames, 8) * 22) + 2)
-    for _, button in ipairs(fontPickerButtons) do
-        button:Hide()
-    end
-
-    for index, fontName in ipairs(fontNames) do
-        local optionButton = fontPickerButtons[index]
-        if not optionButton then
-            optionButton = CreateFrame("Button", nil, fontPickerList, "BackdropTemplate")
-            optionButton.bg = optionButton:CreateTexture(nil, "BACKGROUND")
-            optionButton.bg:SetAllPoints()
-            optionButton.text = optionButton:CreateFontString(nil, "OVERLAY", "SorterClassic_FontRegular")
-            optionButton.text:SetPoint("LEFT", optionButton, "LEFT", 8, 0)
-            optionButton.text:SetPoint("RIGHT", optionButton, "RIGHT", -8, 0)
-            optionButton.text:SetJustifyH("LEFT")
-            fontPickerButtons[index] = optionButton
-        end
-
-            optionButton:ClearAllPoints()
-            optionButton:SetPoint("TOPLEFT", fontPickerList, "TOPLEFT", 1, -((index - 1) * 22) - 1)
-            optionButton:SetSize(158, 22)
-            optionButton.bg:SetTexture("Interface\\Buttons\\WHITE8X8")
-            optionButton.bg:SetVertexColor(0.06, 0.06, 0.06, 0.96)
-            optionButton.text:SetText(fontName)
-        optionButton:SetScript("OnClick", function()
-            if addonTable.SetActiveFont then
-                addonTable.SetActiveFont(fontName)
-            end
-            fontPickerButton.text:SetText(fontName)
-            fontPickerList:Hide()
-        end)
-        optionButton:Show()
-    end
-end
-
-fontPickerButton:SetScript("OnClick", function(self)
-    RefreshFontPickerOptions()
-    if fontPickerList:IsShown() then
-        fontPickerList:Hide()
-    else
-        fontPickerList:ClearAllPoints()
-        fontPickerList:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -1)
-        fontPickerList:Show()
+        row.label:SetTextColor(accent.r, accent.g, accent.b)
     end
 end)
-fontPickerButton:SetScript("OnEnter", function(self)
-    self:SetBackdropBorderColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText(L["Addon Font"], 1, 1, 1)
-    GameTooltip:AddLine(L["Choose which SharedMedia font Oak uses for its custom text."], 1, 1, 1, true)
-    GameTooltip:Show()
-end)
-fontPickerButton:SetScript("OnLeave", function(self)
-    self:SetBackdropBorderColor(unpack(addonTable.OAK_COLOR_BORDER))
-    GameTooltip:Hide()
-end)
-end
-end
 
 toggleFiltersBtn:SetScript("OnClick", function()
     local isBrowser = addonTable.GetCurrentViewMode and addonTable.GetCurrentViewMode() == "browser"
@@ -5707,17 +4290,10 @@ toggleFiltersBtn:SetScript("OnClick", function()
         if addonTable.UpdateFilterPaneMode then
             addonTable.UpdateFilterPaneMode()
         end
-        if addonTable.SupportersPanel then addonTable.SupportersPanel:Hide() end
-        if addonTable.OptionsPanel then addonTable.OptionsPanel:Hide() end
-        inactivePanel:Hide()
+        addonTable.HideSidePanels()
         activePanel:Show()
     end
-    if addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(addonTable.OAK_LFG)
-    end
 end)
-
-SyncSharedRegionToggleBoxes()
 
 local lfgToggleBox
 local lfgToggleIcon

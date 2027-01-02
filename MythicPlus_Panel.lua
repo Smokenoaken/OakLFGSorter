@@ -1,4 +1,4 @@
-local addonName, addonTable = ...
+local _, addonTable = ...
 local L = addonTable.L
 
 local OAK_LFG = addonTable.OAK_LFG
@@ -10,15 +10,7 @@ local function GetTeleportSpellID(mapID)
     return addonTable.GetDungeonTeleportSpellID and addonTable.GetDungeonTeleportSpellID(mapID) or nil
 end
 
-local function IsTeleportKnown(spellID)
-    if not spellID then
-        return false
-    end
-    if IsSpellKnownOrOverridesKnown then
-        return IsSpellKnownOrOverridesKnown(spellID)
-    end
-    return IsSpellKnown and IsSpellKnown(spellID) or false
-end
+local IsTeleportKnown = addonTable.IsTeleportKnown
 
 local function IsRestrictedCombatInInstance()
     return addonTable.IsRestrictedCombatInInstance and addonTable.IsRestrictedCombatInInstance()
@@ -303,7 +295,7 @@ local function GetVaultRows()
 end
 
 local panel = CreateFrame("Frame", nil, OAK_LFG, "BackdropTemplate")
-panel:SetSize(246, 408)
+panel:SetSize(216, 390)
 panel:SetBackdrop({
     bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
@@ -449,17 +441,17 @@ local colKey = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 colKey:SetWidth(28)
 colKey:SetJustifyH("CENTER")
 colKey:ClearAllPoints()
-colKey:SetPoint("LEFT", bestHeader, "LEFT", 126, 0)
+colKey:SetPoint("LEFT", bestHeader, "LEFT", 100, 0)
 colKey:SetText(L["Key"])
 local colTime = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 colTime:ClearAllPoints()
-colTime:SetPoint("LEFT", bestHeader, "LEFT", 156, 0)
+colTime:SetPoint("LEFT", bestHeader, "LEFT", 128, 0)
 colTime:SetWidth(44)
 colTime:SetJustifyH("CENTER")
 colTime:SetText(L["Time"])
 local colScore = panel:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
 colScore:ClearAllPoints()
-colScore:SetPoint("LEFT", bestHeader, "LEFT", 204, 0)
+colScore:SetPoint("LEFT", bestHeader, "LEFT", 174, 0)
 colScore:SetWidth(22)
 colScore:SetJustifyH("CENTER")
 colScore:SetText(L["Score"])
@@ -467,7 +459,7 @@ colScore:SetText(L["Score"])
 local dungeonRows = {}
 for i = 1, 8 do
     local row = CreateFrame("Button", nil, panel, "InsecureActionButtonTemplate")
-    row:SetSize(226, 15)
+    row:SetSize(196, 15)
     row:RegisterForClicks("AnyUp", "AnyDown")
     if i == 1 then
         row:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -160)
@@ -476,18 +468,19 @@ for i = 1, 8 do
     end
     row.name = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
     row.name:SetPoint("LEFT", row, "LEFT", 0, 0)
-    row.name:SetWidth(128)
+    row.name:SetWidth(100)
+    row.name:SetWordWrap(false)
     row.name:SetJustifyH("LEFT")
     row.level = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    row.level:SetPoint("LEFT", row, "LEFT", 126, 0)
+    row.level:SetPoint("LEFT", row, "LEFT", 100, 0)
     row.level:SetWidth(28)
     row.level:SetJustifyH("CENTER")
     row.time = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    row.time:SetPoint("LEFT", row, "LEFT", 156, 0)
+    row.time:SetPoint("LEFT", row, "LEFT", 128, 0)
     row.time:SetWidth(44)
     row.time:SetJustifyH("CENTER")
     row.score = row:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
-    row.score:SetPoint("LEFT", row, "LEFT", 204, 0)
+    row.score:SetPoint("LEFT", row, "LEFT", 174, 0)
     row.score:SetWidth(22)
     row.score:SetJustifyH("CENTER")
     row:SetScript("OnEnter", function(self)
@@ -515,7 +508,7 @@ vaultHeader:SetText(L["Great Vault"])
 local vaultRows = {}
 for i = 1, 3 do
     local button = CreateFrame("Button", nil, panel, "BackdropTemplate")
-    button:SetSize(226, 20)
+    button:SetSize(196, 20)
     if i == 1 then
         button:SetPoint("TOPLEFT", vaultHeader, "BOTTOMLEFT", 0, -3)
     else
@@ -530,7 +523,7 @@ for i = 1, 3 do
     button.label:SetJustifyH("LEFT")
     button.value = button:CreateFontString(nil, "OVERLAY", "SorterClassic_FontSmall")
     button.value:SetPoint("RIGHT", button, "RIGHT", -8, 0)
-    button.value:SetWidth(164)
+    button.value:SetWidth(112)
     button.value:SetJustifyH("RIGHT")
     button:SetScript("OnClick", function()
         if IsRestrictedCombatInInstance() then
@@ -556,29 +549,19 @@ for i = 1, 3 do
     vaultRows[i] = button
 end
 
-local function GetAnchorTarget()
-    return OAK_LFG
-end
-
 local function PositionPanel()
+    local gap = addonTable.IsModernTheme() and 6 or 2
     panel:ClearAllPoints()
     if OakLFGSorterDB and OakLFGSorterDB.mythicPlusPanelSide == "LEFT" then
-        panel:SetPoint("TOPRIGHT", GetAnchorTarget(), "TOPLEFT", -2, 0)
+        panel:SetPoint("TOPRIGHT", OAK_LFG, "TOPLEFT", -(addonTable.LeftInset or 0) - gap, 0)
     else
-        panel:SetPoint("TOPLEFT", GetAnchorTarget(), "TOPRIGHT", 2, 0)
+        panel:SetPoint("TOPLEFT", OAK_LFG, "TOPRIGHT", gap, 0)
     end
     if addonTable.UpdateAuxPanelAnchors then
         addonTable.UpdateAuxPanelAnchors()
     end
 end
 addonTable.PositionMythicPlusPanel = PositionPanel
-
-function addonTable.HideMythicPlusPanel()
-    panel:Hide()
-    if addonTable.UpdateAuxPanelAnchors then
-        addonTable.UpdateAuxPanelAnchors()
-    end
-end
 
 local function RefreshMythicPlusPanel()
     local score = GetCurrentScore()
@@ -783,27 +766,30 @@ function addonTable.ToggleMythicPlusPanel()
     if addonTable.UpdatePartyKeysPanel then
         addonTable.UpdatePartyKeysPanel()
     end
-    if addonTable.RefreshRIOAnchor then
-        addonTable.RefreshRIOAnchor()
-    end
 end
 
 addonTable.RegisterThemeRefresh("mythic_plus_panel_theme", function()
+    local isModern = addonTable.IsModernTheme()
     addonTable.ApplyBackdropStyle(panel, "panel")
-    local alpha = addonTable.GetWindowOpacity and addonTable.GetWindowOpacity() or (addonTable.OAK_COLOR_BG and addonTable.OAK_COLOR_BG[4]) or 0.85
-    if addonTable.IsModernTheme and addonTable.IsModernTheme() then
-        local bg = addonTable.OAK_COLOR_BG or {0.073, 0.082, 0.094, 0.98}
-        panel:SetBackdropColor(bg[1], bg[2], bg[3], alpha)
+    header:SetShown(not isModern)
+    divider:SetShown(not isModern)
+    subtitle:SetShown(not isModern)
+    innerShade:SetShown(not isModern)
+    if isModern then
+        addonTable.ApplyModernPanel(panel, title, true)
     else
-        panel:SetBackdropColor(0.90, 0.90, 0.90, alpha)
+        panel:SetBackdropBorderColor(1, 1, 1, 1)
+        header:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_TITLE_BG))
+        divider:SetColorTexture(unpack(addonTable.OAK_COLOR_PANEL_TRIM))
+        innerShade:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_INNER))
     end
-    local panelBorder = (addonTable.IsModernTheme and addonTable.IsModernTheme() and addonTable.OAK_COLOR_BORDER) or {1, 1, 1, 1}
-    panel:SetBackdropBorderColor(unpack(panelBorder))
-    header:Show()
-    header:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_TITLE_BG or {0.18, 0.18, 0.18, 0.96}))
-    divider:SetColorTexture(unpack(addonTable.OAK_COLOR_PANEL_TRIM or {0.52, 0.44, 0.22, 0.45}))
-    innerShade:SetVertexColor(unpack(addonTable.OAK_COLOR_PANEL_INNER or {0.28, 0.25, 0.21, 0.82}))
+    addonTable.ApplyWindowOpacity()
 end)
+
+if addonTable.RefreshModernNavigation then
+    panel:HookScript("OnShow", addonTable.RefreshModernNavigation)
+    panel:HookScript("OnHide", addonTable.RefreshModernNavigation)
+end
 
 panel:HookScript("OnShow", function()
     PositionPanel()

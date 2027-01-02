@@ -82,6 +82,7 @@ local LISTING_CATEGORY_ID = {
     RAID = 3,
     ARENA = 4,
     CUSTOM = 6,
+    BATTLEGROUND = 8,
     RATED_BATTLEGROUND = 9,
     CLASSIC_RAID = 114,
     DELVES = 121,
@@ -92,25 +93,8 @@ local function GetListingMode(activityInfo)
         return "generic"
     end
 
-    local delveLookup = {
-        ["atal'aman"] = true,
-        ["collegiate calamity"] = true,
-        ["gnarldor isle"] = true,
-        ["parhelion plaza"] = true,
-        ["shadowguard point"] = true,
-        ["sunkiller sanctum"] = true,
-        ["the darkway"] = true,
-        ["the grudge pit"] = true,
-        ["the gulf of memory"] = true,
-        ["the ring of glory"] = true,
-        ["the shadow enclave"] = true,
-        ["torment's rise"] = true,
-        ["twilight crypts"] = true,
-    }
     local fullName = strlower(activityInfo.fullName or "")
     local shortName = strlower(activityInfo.shortName or "")
-    local cleanFullName = strlower(tostring(activityInfo.fullName or ""):gsub("%s*%(.+%)", ""))
-    local cleanShortName = strlower(tostring(activityInfo.shortName or ""):gsub("%s*%(.+%)", ""))
     local activityText = fullName .. " " .. shortName
     local maxPlayers = tonumber(activityInfo.maxNumPlayers or activityInfo.maxPlayers) or 0
     local categoryID = tonumber(activityInfo.categoryID or activityInfo.groupFinderCategoryID or activityInfo.category) or 0
@@ -131,7 +115,7 @@ local function GetListingMode(activityInfo)
         return "open_world"
     elseif activityText:find("legacy", 1, true) and activityText:find("raid", 1, true) then
         return "legacy_raid"
-    elseif activityText:find("delve", 1, true) or delveLookup[cleanFullName] or delveLookup[cleanShortName] then
+    elseif activityText:find("delve", 1, true) then
         return "delve"
     elseif activityText:find("world", 1, true) or activityText:find("outdoor", 1, true) then
         return "open_world"
@@ -199,6 +183,8 @@ addonTable.BrowserCategoryOptions = {
     { id = "__PVP_SEPARATOR__", label = L["PvP"], separator = true },
     { id = "RBG", label = L["RBG"], categoryID = CATEGORY_ID.RATED_BATTLEGROUND, filters = 0, preferredFilters = Enum and Enum.LFGListFilter and Enum.LFGListFilter.PvP or 0, mode = "rated_pvp" },
     { id = "ARENA", label = L["Arena"], categoryID = CATEGORY_ID.ARENA, filters = 0, preferredFilters = Enum and Enum.LFGListFilter and Enum.LFGListFilter.PvP or 0, mode = "pvp" },
+    { id = "BATTLEGROUNDS", label = L["Battlegrounds"], categoryID = CATEGORY_ID.BATTLEGROUND, filters = 0, preferredFilters = Enum.LFGListFilter.PvP, mode = "pvp" },
+    { id = "CUSTOM_PVP", label = L["Custom (PvP)"], categoryID = CATEGORY_ID.CUSTOM, filters = 0, preferredFilters = Enum.LFGListFilter.PvP, mode = "generic" },
 }
 
 function addonTable.GetBrowserCategoryConfig(categoryKey)
@@ -247,8 +233,10 @@ local function GetBrowserCategoryConfigForSelection(selection)
         end
     end
 
-    for _, option in ipairs(addonTable.BrowserCategoryOptions or {}) do
-        if not option.separator and tonumber(option.categoryID) == categoryID then
+    -- Custom exists on both sides, so the PvP one needs the PvP filter to match.
+    local isPvp = bit.band(tonumber(selection.preferredFilters) or 0, Enum.LFGListFilter.PvP) ~= 0
+    for _, option in ipairs(addonTable.BrowserCategoryOptions) do
+        if option.categoryID == categoryID and (option.id ~= "CUSTOM" or not isPvp) then
             return option
         end
     end
@@ -281,31 +269,6 @@ local function SearchSelectionMatchesConfig(selection, config)
     local raidFilterMask = bit.bor(GetRecommendedFilterMask(), GetNotRecommendedFilterMask())
     return bit.band(tonumber(selection.filters) or 0, raidFilterMask)
         == bit.band(tonumber(config.filters) or 0, raidFilterMask)
-end
-
-function addonTable.GetCurrentListingCategoryKey()
-    local listingContext = addonTable.UpdateListingContext and addonTable.UpdateListingContext() or addonTable.CurrentListingContext
-    local activityInfo = listingContext and listingContext.activityInfo or nil
-    local mode = listingContext and listingContext.mode or GetListingMode(activityInfo)
-    local categoryID = tonumber(activityInfo and (activityInfo.categoryID or activityInfo.groupFinderCategoryID or activityInfo.category)) or 0
-
-    if mode == "mythic_plus" or mode == "dungeon" then
-        return "DUNGEONS"
-    elseif mode == "raid" then
-        return "RAIDS_MIDNIGHT"
-    elseif mode == "legacy_raid" or categoryID == CATEGORY_ID.CLASSIC_RAID then
-        return "RAIDS_LEGACY"
-    elseif mode == "delve" or categoryID == CATEGORY_ID.DELVES then
-        return "DELVES"
-    elseif mode == "open_world" or categoryID == CATEGORY_ID.QUESTING then
-        return "QUESTING"
-    elseif mode == "rated_pvp" then
-        return "RBG"
-    elseif mode == "pvp" then
-        return "ARENA"
-    end
-
-    return "CUSTOM"
 end
 
 function addonTable.GetBrowserCategoryLabel(categoryKey)
@@ -664,10 +627,6 @@ local function BuildDeclinedMemoryKey(result)
     return "activityLeader:" .. tostring(activityID) .. "|" .. leaderName
 end
 
-function addonTable.GetDeclinedMemoryKey(result)
-    return BuildDeclinedMemoryKey(result)
-end
-
 local function GetDeclinedMemoryNow()
     if type(time) == "function" then
         return tonumber(time()) or 0
@@ -971,7 +930,6 @@ local function GetSearchResultPlayers(searchResultID, numMembers)
     return players
 end
 
-addonTable.GetSearchResultPlayers = GetSearchResultPlayers
 
 local function SearchResultPlayersReusable(previous, numMembers, roleCounts)
     if not previous or type(previous.players) ~= "table" then
@@ -1235,15 +1193,23 @@ local function ParseRaidProgressText(...)
     return 0, 0
 end
 
-local KNOWN_RAID_BOSS_COUNTS = {
-    ["march on quel'danas"] = 9,
-    ["the dreamrift"] = 9,
-    ["the voidspire"] = 9,
-}
+-- Boss counts come from the Adventure Guide, so new raids need no update.
+local raidBossCounts = {}
 
-local function GetKnownRaidBossCount(raidName)
-    local key = strlower(tostring(raidName or ""))
-    return KNOWN_RAID_BOSS_COUNTS[key] or 0
+local function GetRaidBossCount(mapID)
+    mapID = tonumber(mapID) or 0
+    if mapID == 0 then
+        return 0
+    end
+    if not raidBossCounts[mapID] then
+        local instanceID = C_EncounterJournal.GetInstanceForGameMap(mapID)
+        local count = 0
+        while instanceID and EJ_GetEncounterInfoByIndex(count + 1, instanceID) do
+            count = count + 1
+        end
+        raidBossCounts[mapID] = count
+    end
+    return raidBossCounts[mapID]
 end
 
 local function GetRaidListingInfo(searchResultID, resultInfo, activityInfo)
@@ -1264,7 +1230,7 @@ local function GetRaidListingInfo(searchResultID, resultInfo, activityInfo)
     )
 
     local bossesKilled = math.max(defeatedCount or 0, parsedKilled or 0)
-    local bossCount = math.max(parsedTotal or 0, GetKnownRaidBossCount(raidName))
+    local bossCount = math.max(parsedTotal or 0, GetRaidBossCount(activityInfo.mapID))
     local progressText = "--"
 
     if bossCount > 0 then
@@ -1287,7 +1253,6 @@ local function GetRaidListingInfo(searchResultID, resultInfo, activityInfo)
     }
 end
 
-addonTable.GetRaidListingInfo = GetRaidListingInfo
 
 local function ParseResultPlaystyleText(resultInfo)
     local haystack = strlower((resultInfo and resultInfo.name or "") .. " " .. (resultInfo and resultInfo.comment or ""))
@@ -1551,7 +1516,13 @@ local function FetchSearchResultData()
                     applicationStatus = "applied"
                 end
                 local ratingValue = tonumber(resultInfo.leaderOverallDungeonScore) or 0
-                local mainRatingValue = 0
+                -- Raider.IO's data does not change while playing, so a refresh
+                -- keeps what it already looked up for the same leader and activity.
+                local sameLeader = previousResult
+                    and previousResult.leaderName ~= ""
+                    and previousResult.leaderName == resultInfo.leaderName
+                    and previousResult.activityID == activityID
+                local mainRatingValue = sameLeader and previousResult.mainRating or 0
                 local pvpRating = 0
                 local pvpBracket = nil
                 local raidListing = nil
@@ -1580,6 +1551,7 @@ local function FetchSearchResultData()
                 if (listingMode ~= "rated_pvp" and listingMode ~= "pvp"
                     and listingMode ~= "raid" and listingMode ~= "legacy_raid")
                     and resultInfo.leaderName
+                    and not sameLeader
                     and RaiderIO
                     and RaiderIO.GetProfile
                 then
@@ -1600,13 +1572,10 @@ local function FetchSearchResultData()
                     end
                 end
 
-                -- For raid mode: fetch RIO profile to compute raidProgress (used for sorting + display).
-                -- For M+/dungeon (the common high-volume case): profile is NOT fetched here;
-                -- it is loaded lazily at tooltip time only, avoiding per-result RIO allocations.
-                local raidProgress = nil
+                local raidProgress = sameLeader and previousResult.raidProgress or nil
                 if listingMode == "raid" or listingMode == "legacy_raid" then
                     raidListing = GetRaidListingInfo(searchResultID, resultInfo, activityInfo)
-                    if resultInfo.leaderName and RaiderIO and RaiderIO.GetProfile then
+                    if resultInfo.leaderName and not sameLeader and RaiderIO and RaiderIO.GetProfile then
                         local charName, charRealm = strsplit("-", resultInfo.leaderName)
                         if not charRealm or charRealm == "" then
                             charRealm = GetNormalizedRealmName() or ""
@@ -1905,7 +1874,6 @@ local function FetchSearchResultData()
 end
 addonTable.FetchSearchResultData = FetchSearchResultData
 
-addonTable.GetCurrentSeasonFilterMask = GetCurrentSeasonFilterMask
 
 local function ResolveActivityGroupID(activityInfo)
     if type(activityInfo) ~= "table" then
@@ -2184,12 +2152,14 @@ function addonTable.GetAvailableBrowserActivities()
             return (a.label or "") < (b.label or "")
         end)
 
-        addonTable._availableBrowserActivitiesCache = { key = cacheKey, entries = activityEntries }
+        -- Right after login the game may not know the season yet. Ask again then.
+        if #activityEntries > 0 then
+            addonTable._availableBrowserActivitiesCache = { key = cacheKey, entries = activityEntries }
+        end
         return activityEntries
     end
 
     if mode == "delve" then
-        local configuredDelves = addonTable.SearchConfig and addonTable.SearchConfig.DefaultSeasonDelves or {}
         local resultInfoByLabel = {}
         local resultDelves = {}
 
@@ -2209,7 +2179,7 @@ function addonTable.GetAvailableBrowserActivities()
             end
         end
 
-        for _, label in ipairs(configuredDelves) do
+        for _, label in ipairs(addonTable.GetSeasonDelveLabels()) do
             local filterKeyBuilder = addonTable.GetPendingNativeActivityKey
             local filterKey = filterKeyBuilder and filterKeyBuilder(label) or NormalizeSearchScoreTargetLabel(label)
             if filterKey ~= "" and not seen[filterKey] then
@@ -2226,9 +2196,7 @@ function addonTable.GetAvailableBrowserActivities()
             end
         end
 
-        -- Blizzard occasionally adds Delves between addon releases. Merge any
-        -- live result not present in the configured season list so it is always
-        -- filterable immediately (for example, Venomfall Deeps).
+        -- Add any delve that people are listing but that is not in the list above.
         for _, resultDelve in ipairs(resultDelves) do
             local label = resultDelve.label or ""
             local filterKeyBuilder = addonTable.GetPendingNativeActivityKey
@@ -2631,553 +2599,6 @@ function addonTable.OpenGroupFinderForOak()
     end
 end
 
-local function TryShowPVEFramePanel(panelName, targetFrameName)
-    if type(PVEFrame_ShowFrame) == "function" then
-        local ok = pcall(PVEFrame_ShowFrame, panelName, targetFrameName)
-        if ok then
-            return true
-        end
-    end
-
-    if type(PVEFrame_ToggleFrame) == "function" then
-        local ok = pcall(PVEFrame_ToggleFrame, panelName, targetFrameName)
-        if ok then
-            return true
-        end
-    end
-
-    return false
-end
-
-local function ShowNamedFrame(frameName)
-    local frame = frameName and _G[frameName]
-    if not frame then
-        return false
-    end
-
-    if type(ShowUIPanel) == "function" then
-        local ok = pcall(ShowUIPanel, frame)
-        if ok then
-            return true
-        end
-    end
-
-    local ok = pcall(frame.Show, frame)
-    return ok and true or false
-end
-
-function addonTable.OpenBlizzardFinderPanel(panelKey)
-    if UIParentLoadAddOn then
-        pcall(UIParentLoadAddOn, "Blizzard_GroupFinder")
-        if panelKey == "pvp" then
-            pcall(UIParentLoadAddOn, "Blizzard_PVPUI")
-        end
-    end
-
-    local opened = false
-
-    if panelKey == "dungeon" then
-        opened = TryShowPVEFramePanel("GroupFinderFrame", "LFDParentFrame")
-        if not opened then
-            opened = ShowNamedFrame("LFDParentFrame")
-        end
-    elseif panelKey == "raid" then
-        opened = TryShowPVEFramePanel("GroupFinderFrame", "RaidFinderFrame")
-        if not opened then
-            opened = ShowNamedFrame("RaidFinderFrame")
-        end
-        if not opened then
-            opened = ShowNamedFrame("RaidFinderQueueFrame")
-        end
-    elseif panelKey == "pvp" then
-        if type(TogglePVPUI) == "function" then
-            local ok = pcall(TogglePVPUI)
-            if ok then
-                opened = true
-            end
-        end
-        if not opened and type(PVPUIFrame_ShowFrame) == "function" then
-            local ok = pcall(PVPUIFrame_ShowFrame, "HonorFrame")
-            if ok then
-                opened = true
-            end
-        end
-        if not opened then
-            opened = ShowNamedFrame("PVPUIFrame")
-        end
-    end
-
-    if panelKey ~= "pvp" and not opened and PVEFrame then
-        if type(ShowUIPanel) == "function" then
-            pcall(ShowUIPanel, PVEFrame)
-        else
-            pcall(PVEFrame.Show, PVEFrame)
-        end
-    end
-
-    addonTable.activeEmbeddedFinderPanel = panelKey
-    if addonTable.UpdateFinderTabs then
-        addonTable.UpdateFinderTabs()
-    end
-
-    return opened
-end
-
-local function TryOpenPremadeGroupListingCategory(categoryKey)
-    local config = addonTable.GetBrowserCategoryConfig and addonTable.GetBrowserCategoryConfig(categoryKey)
-    if not config or not config.categoryID then
-        return false
-    end
-
-    if UIParentLoadAddOn then
-        pcall(UIParentLoadAddOn, "Blizzard_GroupFinder")
-    end
-
-    local function ShowPremadeGroupsFrame()
-        if type(PVEFrame_ShowFrame) == "function" then
-            if pcall(PVEFrame_ShowFrame, "GroupFinderFrame", "LFGListFrame") then
-                return true
-            end
-            if pcall(PVEFrame_ShowFrame, "GroupFinderFrame") then
-                return true
-            end
-        end
-
-        if LFGListFrame then
-            if type(ShowUIPanel) == "function" then
-                local ok = pcall(ShowUIPanel, LFGListFrame)
-                if ok then
-                    return true
-                end
-            end
-            local ok = pcall(LFGListFrame.Show, LFGListFrame)
-            if ok then
-                return true
-            end
-        end
-
-        if PVEFrame then
-            if type(ShowUIPanel) == "function" then
-                pcall(ShowUIPanel, PVEFrame)
-            else
-                pcall(PVEFrame.Show, PVEFrame)
-            end
-        end
-
-        return false
-    end
-
-    ShowPremadeGroupsFrame()
-
-    local function ClickFrameButton(button)
-        if not button then
-            return false
-        end
-        if button.Click then
-            local ok = pcall(button.Click, button)
-            if ok then
-                return true
-            end
-        end
-        if button.GetScript then
-            local onClick = button:GetScript("OnClick")
-            if type(onClick) == "function" then
-                local ok = pcall(onClick, button, "LeftButton")
-                if ok then
-                    return true
-                end
-            end
-        end
-        return false
-    end
-
-    local function GetButtonLabelText(button)
-        if not button then
-            return ""
-        end
-
-        local candidates = {
-            button.Name,
-            button.name,
-            button.Label,
-            button.label,
-            button.Text,
-            button.text,
-            button.NameText,
-            button.nameText,
-        }
-
-        for _, region in ipairs(candidates) do
-            if type(region) == "table" and region.GetText then
-                local text = tostring(region:GetText() or "")
-                if text ~= "" then
-                    return text
-                end
-            end
-        end
-
-        if button.GetText then
-            local text = tostring(button:GetText() or "")
-            if text ~= "" then
-                return text
-            end
-        end
-
-        return ""
-    end
-
-    local function NormalizeLabel(text)
-        text = strlower(tostring(text or ""))
-        text = text:gsub("%s+", " ")
-        text = text:gsub("^%s+", ""):gsub("%s+$", "")
-        return text
-    end
-
-    local function GetDesiredTopLevelTabLabel()
-        if categoryKey == "RBG" or categoryKey == "ARENA" then
-            return NormalizeLabel(PVP or "Player vs. Player"), NormalizeLabel("Player vs. Player")
-        end
-        return NormalizeLabel(DUNGEONS_AND_RAIDS or "Dungeons & Raids"), NormalizeLabel("Dungeons & Raids")
-    end
-
-    local function GetDesiredPremadeCategoryLabels()
-        local aliases = {}
-        local desired = {
-            DUNGEONS = { "Dungeons" },
-            RAIDS_MIDNIGHT = { "Raids - Midnight", "Raids - Current" },
-            RAIDS_LEGACY = { "Raids - Legacy" },
-            DELVES = { "Delves" },
-            QUESTING = { "Questing" },
-            CUSTOM = { "Custom" },
-            RBG = { "Rated Battleground", "RBG", "Battlegrounds" },
-            ARENA = { "Arena" },
-        }
-
-        for _, label in ipairs(desired[categoryKey] or { config.label }) do
-            aliases[NormalizeLabel(label)] = true
-        end
-
-        return aliases
-    end
-
-    local function ClickTopLevelGroupFinderTab()
-        local desiredA, desiredB = GetDesiredTopLevelTabLabel()
-        for index = 1, 5 do
-            local button = _G["PVEFrameTab" .. index]
-            local label = NormalizeLabel(GetButtonLabelText(button))
-            if label ~= "" and (label == desiredA or label == desiredB) then
-                if ClickFrameButton(button) then
-                    return true
-                end
-            end
-        end
-        return false
-    end
-
-    local function ClickPremadeGroupsButton()
-        local premadeText = strlower(tostring(PREMADE_GROUPS or "Premade Groups"))
-        local fallbackMatch = "premade"
-
-        for index = 1, 8 do
-            local button = _G["GroupFinderFrameGroupButton" .. index] or (GroupFinderFrame and GroupFinderFrame["groupButton" .. index])
-            local label = strlower(GetButtonLabelText(button))
-            if label ~= "" and (label == premadeText or label:find(fallbackMatch, 1, true)) then
-                if ClickFrameButton(button) then
-                    return true
-                end
-            end
-        end
-
-        if GroupFinderFrameGroupButton3 and ClickFrameButton(GroupFinderFrameGroupButton3) then
-            return true
-        end
-
-        if LFGListFrame then
-            if type(ShowUIPanel) == "function" then
-                pcall(ShowUIPanel, LFGListFrame)
-            else
-                pcall(LFGListFrame.Show, LFGListFrame)
-            end
-            return true
-        end
-
-        return false
-    end
-
-    local function ForcePvpPremadeGroups()
-        if not (categoryKey == "RBG" or categoryKey == "ARENA") then
-            return false
-        end
-
-        ClickTopLevelGroupFinderTab()
-
-        local success = ClickPremadeGroupsButton()
-        if success then
-            return true
-        end
-
-        local pvpFrame = GroupFinderFrame and GroupFinderFrame.GroupButton4 and GroupFinderFrame.GroupButton4:GetParent()
-        if pvpFrame and pvpFrame.PremadeGroupButton then
-            return ClickFrameButton(pvpFrame.PremadeGroupButton)
-        end
-
-        return false
-    end
-
-    local function ResetToCategorySelection()
-        local entryCreation = LFGListFrame and LFGListFrame.EntryCreation
-        if entryCreation and entryCreation:IsShown() then
-            local cancelButton = entryCreation.CancelButton or entryCreation.BackButton
-            if cancelButton then
-                ClickFrameButton(cancelButton)
-            end
-        end
-
-        local searchPanel = LFGListFrame and LFGListFrame.SearchPanel
-        if searchPanel and searchPanel:IsShown() then
-            local backButton = searchPanel.BackButton or searchPanel.CancelButton
-            if backButton then
-                ClickFrameButton(backButton)
-            end
-        end
-    end
-
-    ClickTopLevelGroupFinderTab()
-    ResetToCategorySelection()
-    if categoryKey == "RBG" or categoryKey == "ARENA" then
-        ForcePvpPremadeGroups()
-    else
-        ClickPremadeGroupsButton()
-    end
-
-    local function applyCategorySelection(skipReset)
-        ClickTopLevelGroupFinderTab()
-        if not skipReset then
-            ResetToCategorySelection()
-        end
-        if categoryKey == "RBG" or categoryKey == "ARENA" then
-            ForcePvpPremadeGroups()
-        end
-        local categorySelection = LFGListFrame and LFGListFrame.CategorySelection
-        if not categorySelection then
-            return false
-        end
-
-        if categorySelection.Show and not categorySelection:IsShown() then
-            pcall(categorySelection.Show, categorySelection)
-        end
-
-        -- Try mixin method form first (WoW 12.x uses LFGListCategorySelectionMixin:SelectCategory),
-        -- then fall back to the legacy global function.
-        if type(categorySelection.SelectCategory) == "function" then
-            pcall(categorySelection.SelectCategory, categorySelection, config.categoryID, config.filters or 0)
-        end
-        if type(LFGListCategorySelection_SelectCategory) == "function" then
-            pcall(LFGListCategorySelection_SelectCategory, categorySelection, config.categoryID, config.filters or 0)
-        end
-        if categorySelection.selectedCategory == nil then
-            categorySelection.selectedCategory = config.categoryID
-        end
-        if categorySelection.selectedFilters == nil then
-            categorySelection.selectedFilters = config.filters or 0
-        end
-
-        -- Trigger the StartGroupButton state update so it reflects the new selection.
-        if type(categorySelection.UpdateStartButton) == "function" then
-            pcall(categorySelection.UpdateStartButton, categorySelection)
-        elseif type(LFGListCategorySelection_UpdateStartButton) == "function" then
-            pcall(LFGListCategorySelection_UpdateStartButton, categorySelection)
-        end
-
-        local clickedCategoryButton = false
-        local categoryButtons = categorySelection.CategoryButtons
-        local aliases = GetDesiredPremadeCategoryLabels()
-        if type(categoryButtons) == "table" then
-            for _, categoryButton in pairs(categoryButtons) do
-                if categoryButton then
-                    local buttonLabel = NormalizeLabel(GetButtonLabelText(categoryButton))
-                    if aliases[buttonLabel] then
-                        clickedCategoryButton = ClickFrameButton(categoryButton) or clickedCategoryButton
-                        break
-                    end
-                end
-            end
-        end
-
-        if LFGListFrame and LFGListFrame.EntryCreation and LFGListFrame.EntryCreation:IsShown() then
-            return true
-        end
-
-        local startButton = categorySelection.StartGroupButton or categorySelection.FindGroupButton or _G["LFGListFrameCategorySelectionStartGroupButton"] or _G["LFGListFrameCategorySelectionFindGroupButton"]
-        -- Restore the first post-handoff behavior:
-        -- • allow Blizzard-disabled buttons to be force-clicked after selection refresh
-        -- • skip Legacy Raids entirely because category 114 crashes EntryCreation
-        -- • only require available activities for PvP categories
-        local startButtonSafe = startButton ~= nil and categoryKey ~= "RAIDS_LEGACY"
-        if startButtonSafe and (categoryKey == "RBG" or categoryKey == "ARENA") then
-            local ok, avail = pcall(function()
-                return C_LFGList and C_LFGList.GetAvailableActivities and C_LFGList.GetAvailableActivities(config.categoryID) or {}
-            end)
-            startButtonSafe = ok and type(avail) == "table" and #avail > 0
-        end
-        if startButtonSafe and startButton.SetEnabled and startButton.IsEnabled and not startButton:IsEnabled() then
-            pcall(startButton.SetEnabled, startButton, true)
-        end
-        if startButtonSafe and ClickFrameButton(startButton) then
-            if LFGListFrame and LFGListFrame.EntryCreation and LFGListFrame.EntryCreation:IsShown() then
-                return true
-            end
-        end
-
-        -- Fall through to the EntryCreation direct path for all categories including raids/PvP.
-        local availableActivities = C_LFGList and C_LFGList.GetAvailableActivities and C_LFGList.GetAvailableActivities(config.categoryID) or nil
-        local activityID = type(availableActivities) == "table" and availableActivities[1] or nil
-
-        local entryCreation = LFGListFrame and LFGListFrame.EntryCreation
-        if entryCreation and activityID then
-            -- Try mixin method forms first (WoW 12.x), then legacy globals.
-            if type(entryCreation.OnCategorySelected) == "function" then
-                pcall(entryCreation.OnCategorySelected, entryCreation, config.categoryID, config.filters or 0)
-            elseif type(LFGListEntryCreation_OnCategorySelected) == "function" then
-                pcall(LFGListEntryCreation_OnCategorySelected, entryCreation, config.categoryID, config.filters or 0)
-            end
-
-            if type(entryCreation.PopulateActivities) == "function" then
-                pcall(entryCreation.PopulateActivities, entryCreation, config.categoryID, config.filters or 0)
-            elseif type(LFGListEntryCreation_PopulateActivities) == "function" then
-                pcall(LFGListEntryCreation_PopulateActivities, entryCreation, config.categoryID, config.filters or 0)
-            end
-
-            if type(entryCreation.Select) == "function" then
-                pcall(entryCreation.Select, entryCreation, activityID)
-            elseif type(LFGListEntryCreation_Select) == "function" then
-                pcall(LFGListEntryCreation_Select, entryCreation, activityID)
-            end
-
-            local activityFinder = entryCreation.ActivityFinder or LFGListFrame.EntryCreationActivityFinder
-            if activityFinder then
-                if type(LFGListEntryCreationActivityFinder_Show) == "function" then
-                    pcall(LFGListEntryCreationActivityFinder_Show, activityFinder, entryCreation)
-                end
-                if type(LFGListEntryCreationActivityFinder_Select) == "function" then
-                    pcall(LFGListEntryCreationActivityFinder_Select, activityFinder, activityID)
-                end
-                if type(LFGListEntryCreationActivityFinder_Accept) == "function" then
-                    pcall(LFGListEntryCreationActivityFinder_Accept, activityFinder)
-                end
-            end
-
-            if entryCreation:IsShown() then
-                return true
-            end
-        end
-
-        return clickedCategoryButton or (activityID ~= nil)
-    end
-
-    if applyCategorySelection() then
-        return true
-    end
-
-    if C_Timer and C_Timer.After then
-        C_Timer.After(0.05, function() applyCategorySelection(true) end)
-        C_Timer.After(0.20, function() applyCategorySelection(true) end)
-        C_Timer.After(0.50, function() applyCategorySelection(true) end)
-    end
-
-    return true
-end
-
-function addonTable.OpenBlizzardListingPanel(categoryKey)
-    return TryOpenPremadeGroupListingCategory(categoryKey)
-end
-
-function addonTable.OpenCurrentListingForEdit()
-    if UIParentLoadAddOn then
-        pcall(UIParentLoadAddOn, "Blizzard_GroupFinder")
-    end
-
-    if PVEFrame and not PVEFrame:IsShown() then
-        if type(PVEFrame_ShowFrame) == "function" then
-            pcall(PVEFrame_ShowFrame, "GroupFinderFrame", "PVEListFrame")
-        elseif type(ShowUIPanel) == "function" then
-            pcall(ShowUIPanel, PVEFrame)
-        else
-            pcall(PVEFrame.Show, PVEFrame)
-        end
-    end
-
-    local editButton = PVEFrame and PVEFrame.ApplicationViewer and PVEFrame.ApplicationViewer.EditButton
-        or LFGListFrame and LFGListFrame.ApplicationViewer and LFGListFrame.ApplicationViewer.EditButton
-        or PVEFrame and PVEFrame.LFGListFrame and PVEFrame.LFGListFrame.ApplicationViewer and PVEFrame.LFGListFrame.ApplicationViewer.EditButton
-
-    if editButton and editButton.Click then
-        local ok = pcall(editButton.Click, editButton)
-        if ok then
-            return true
-        end
-    end
-
-    local categoryKey = addonTable.GetCurrentListingCategoryKey and addonTable.GetCurrentListingCategoryKey() or nil
-    if categoryKey then
-        return TryOpenPremadeGroupListingCategory(categoryKey)
-    end
-    return false
-end
-
-
-function addonTable.ApplyToSearchResult(searchResultID)
-    if addonTable.BeginSearchSignup then
-        addonTable.BeginSearchSignup(searchResultID)
-        return
-    end
-
-    if not (C_LFGList and C_LFGList.ApplyToGroup and searchResultID) then
-        return
-    end
-
-    local role = "DAMAGER"
-    if UnitGroupRolesAssigned then
-        local assignedRole = UnitGroupRolesAssigned("player")
-        if assignedRole and assignedRole ~= "NONE" then
-            role = assignedRole
-        end
-    end
-
-    if role == "DAMAGER" and GetSpecialization then
-        local specIndex = GetSpecialization()
-        if specIndex then
-            local specID = GetSpecializationInfo(specIndex)
-            local specRole = specID and GetSpecializationRoleByID(specID)
-            if specRole and specRole ~= "NONE" then
-                role = specRole
-            end
-        end
-    end
-
-    local tank = role == "TANK"
-    local healer = role == "HEALER"
-    local damage = not tank and not healer
-
-    local success = pcall(C_LFGList.ApplyToGroup, searchResultID, tank, healer, damage)
-    if success then
-        addonTable.SearchApplications[searchResultID] = "applied"
-        for _, result in ipairs(addonTable.SearchResults or {}) do
-            if result.id == searchResultID then
-                if addonTable.ClearDeclinedSearchResultMemory then
-                    addonTable.ClearDeclinedSearchResultMemory(result)
-                end
-                result.applicationStatus = "applied"
-                result.hasSelf = true
-                result.isDeclined = false
-                result._oakStickyUntilRefresh = true
-                result._oakShowDeclinedUntilRefresh = nil
-                break
-            end
-        end
-    end
-end
-
 -- Convenience helpers so Search_Signup.lua can update the unified SearchResults table
 function addonTable.MarkSearchResultApplied(searchResultID)
     addonTable.SearchApplications[searchResultID] = "applied"
@@ -3366,28 +2787,6 @@ function addonTable.GetRaidProgressSummary(rioProfile, preferredRaidName, prefer
     end
 
     return bestSummary
-end
-
-function addonTable.AppendMythicPlusMilestonesToTooltip(tooltip, rioProfile)
-    local mPlus = rioProfile and rioProfile.mythicKeystoneProfile
-    if type(tooltip) ~= "table" or type(mPlus) ~= "table" then
-        return false
-    end
-
-    local milestones = mPlus.sortedMilestones
-    if type(milestones) ~= "table" or #milestones == 0 then
-        return false
-    end
-
-    tooltip:AddLine(" ")
-    tooltip:AddLine("Raider.IO M+ Score", 1, 0.82, 0)
-    for _, milestone in ipairs(milestones) do
-        if type(milestone) == "table" and milestone.label and milestone.text then
-            tooltip:AddDoubleLine(milestone.label, milestone.text, 1, 1, 1, 1, 1, 1)
-        end
-    end
-
-    return true
 end
 
 local function FetchApplicantData()
@@ -3680,12 +3079,8 @@ OAK_LFG:SetScript("OnShow", function(self)
         addonTable.UpdateDisplay()
     end
     
-    if addonTable.CheckRIOHook then addonTable.CheckRIOHook() end
     if addonTable.AutoPosition and not (OakLFGSorterDB and (OakLFGSorterDB.frameUserPlaced or OakLFGSorterDB.framePos)) then
         addonTable.AutoPosition()
-    end
-    if addonTable.AnchorRIOPanelToOak then
-        addonTable.AnchorRIOPanelToOak(OAK_LFG)
     end
 end)
 
@@ -3697,24 +3092,7 @@ VarEventFrame:SetScript("OnEvent", function(self, event, loadedAddon)
     if event == "ADDON_LOADED" then
         if loadedAddon == addonName then
             SetupApplicantPingMuteHook()
-            if addonTable.LFGToggleBox then
-                if OakLFGSorterDB.autoOpen then
-                    addonTable.LFGToggleBox:SetBackdropColor(addonTable.ClassColor.r, addonTable.ClassColor.g, addonTable.ClassColor.b, 1) 
-                    addonTable.LFGToggleBox:SetBackdropBorderColor(0, 0, 0, 1)
-                else
-                    addonTable.LFGToggleBox:SetBackdropColor(0.08, 0.08, 0.10, 0.95) 
-                    addonTable.LFGToggleBox:SetBackdropBorderColor(addonTable.ClassColor.r * 0.65, addonTable.ClassColor.g * 0.65, addonTable.ClassColor.b * 0.65, 1)
-                end
-            end
-            
-            local savedScale = OakLFGSorterDB.scale or 1.0
-            OAK_LFG:SetScale(savedScale)
-            if addonTable.ScaleSlider then
-                addonTable.ScaleSlider:SetValue(savedScale)
-            end
-            if addonTable.ScaleEdit then
-                addonTable.ScaleEdit:SetText(string.format("%.2f", savedScale))
-            end
+            OAK_LFG:SetScale(OakLFGSorterDB.scale or 1)
 
             if OakLFGSorterDB.framePos then 
                 OAK_LFG:ClearAllPoints()
@@ -3729,17 +3107,15 @@ VarEventFrame:SetScript("OnEvent", function(self, event, loadedAddon)
                 OakLFGSorterDB.windowWidth = savedWidth
                 local minWidth = addonTable.GetTargetFrameWidth and addonTable.GetTargetFrameWidth() or 660
                 local w = math.max(minWidth, savedWidth)
-                local h = math.max(444, OakLFGSorterDB.frameSize[2])
+                local h = math.max(addonTable.IsModernTheme() and 480 or 444, OakLFGSorterDB.frameSize[2])
                 OAK_LFG:SetSize(w, h) 
             end
 
             if addonTable.ApplyHideNotesLayout then
                 addonTable.ApplyHideNotesLayout()
             end
-            if addonTable.UpdateDisplay then
-                addonTable.UpdateDisplay()
-            end
-            
+            addonTable.ApplyTheme()
+
             if addonTable.SetupBlizzardLFGHook then
                 addonTable.SetupBlizzardLFGHook()
             end
@@ -3757,8 +3133,8 @@ VarEventFrame:SetScript("OnEvent", function(self, event, loadedAddon)
         if addonTable.FilterPanel and addonTable.FilterPanel:IsShown() and addonTable.SyncApplicantFilterPanelControls then
             addonTable.SyncApplicantFilterPanelControls()
         end
-        if addonTable.BrowserFilterPanel and addonTable.BrowserFilterPanel:IsShown() and addonTable.SyncSharedLowLatencyToggles then
-            addonTable.SyncSharedLowLatencyToggles()
+        if addonTable.BrowserFilterPanel and addonTable.BrowserFilterPanel:IsShown() and addonTable.SyncRegionFilterBoxes then
+            addonTable.SyncRegionFilterBoxes()
         end
         if OAK_LFG:IsShown() and C_LFGList.HasActiveEntryInfo() then
             -- Roster changes can arrive in bursts while applicants are joining
@@ -3821,44 +3197,19 @@ end
 
 local function OakLFGSorterCommand(msg)
     if msg and msg:lower() == "reset" then
-        if OakLFGSorterDB then
-            OakLFGSorterDB.framePos = nil
-            OakLFGSorterDB.frameUserPlaced = false
-            OakLFGSorterDB.scale = 1.0
-            OakLFGSorterDB.hideNotes = false
-        end
-        if addonTable.ScaleSlider then addonTable.ScaleSlider:SetValue(1.0) end
-        if addonTable.AutoPosition then addonTable.AutoPosition() end
-        if addonTable.ResetSearchWindow then
-            addonTable.ResetSearchWindow()
-        end
+        OakLFGSorterDB.hideNotes = false
+        addonTable.ResetWindowPosition()
         if addonTable.ApplyHideNotesLayout then
             addonTable.ApplyHideNotesLayout()
         end
 
-        if C_LFGList.HasActiveEntryInfo() then
-            OAK_LFG:Show()
-        elseif addonTable.OAK_SEARCH then
-            addonTable.OAK_SEARCH:Show()
-        else
-            OAK_LFG:Show()
-        end
+        OAK_LFG:Show()
 
         print("|cFF00FF00Oak LFG Sorter:|r Applicant and search window position, scale, and note settings reset.")
+    elseif msg and msg:lower() == "help" then
+        addonTable.ToggleHelp()
     else
-        if addonTable.ToggleBrowserWindow then
-            addonTable.ToggleBrowserWindow()
-        else
-            addonTable.userExplicitlyClosed = false
-            if C_LFGList.HasActiveEntryInfo() then
-                if OAK_LFG:IsShown() then OAK_LFG:Hide() else OAK_LFG:Show() end
-            elseif addonTable.OAK_SEARCH then
-                local OAK_SEARCH = addonTable.OAK_SEARCH
-                if OAK_SEARCH:IsShown() then OAK_SEARCH:Hide() else OAK_SEARCH:Show() end
-            else
-                if OAK_LFG:IsShown() then OAK_LFG:Hide() else OAK_LFG:Show() end
-            end
-        end
+        addonTable.ToggleBrowserWindow()
     end
 end
 
