@@ -116,7 +116,7 @@ Without it, Oak uses the scores the game provides.
 
 4. Click the green check on a group to sign up, or click **Start a Group** to list your own.
 
-5. Open **LFG**, **LFR**, or **PvP** to join a queue.
+5. Open **Dungeons**, **Raids**, or **PvP** on the left to join a queue. In the classic look, they are **LFG**, **LFR**, and **PvP** at the bottom.
 
 PvP queues can't be joined from Oak during combat, and WoW doesn't let addons leave them. Right-click the LFG eye to leave one.
 
