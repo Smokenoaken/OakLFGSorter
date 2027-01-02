@@ -39,6 +39,7 @@ if (Test-Path -LiteralPath $zipPath) {
 $excludeNames = @(
     ".git",
     ".github",
+    ".claude",
     ".chrome-profile",
     ".edge-profile",
     "dist"

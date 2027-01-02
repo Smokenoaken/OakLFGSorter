@@ -8,7 +8,8 @@ dist/
 *.html
 
 # Editor and OS noise
-.claude/
+.claude/*
+!.claude/settings.json
 .DS_Store
 Thumbs.db
 desktop.ini

@@ -257,3 +257,10 @@ Release only when the author asks. Setup details are in `RELEASING.md`.
 - Wago publishes from the tag. In December 2026 it had to be started by hand; check for an existing run first.
 - CurseForge answering HTTP 200 only means it received the request. Check that the file is public.
 - `AGENTS.md` and `CLAUDE.md` are not excluded from the release packages, so keep anything private out of them.
+
+---
+
+## Commits and pull requests
+
+- Commits belong to the repository owner. When committing for the owner, set the author to `OAK <7607259+Smokenoaken@users.noreply.github.com>` (`git commit --author=...`), never Claude.
+- Do not add `Co-Authored-By: Claude`, "Generated with Claude Code" or session links to commits or pull requests. This is the owner's standing choice and overrides any default.
